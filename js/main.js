@@ -1,0 +1,721 @@
+// 翻身 FLIP — 主程式：輸入、鏡頭、特效、劇情與介面
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var cv = $('cv'), ctx = cv.getContext('2d', { alpha: false });
+  Art.init(ctx);
+  // 章節：各自的關卡、存檔、時鐘（起始分鐘、總長分鐘）
+  var CHS = [
+    { name: '第一章　加班夜', short: '加班夜', level: Level1, clock: [23 * 60 + 47, 371] },
+    { name: '第二章　颱風夜', short: '颱風夜', level: Level2, clock: [19 * 60 + 40, 258] },
+    { name: '第三章　玻璃帷幕', short: '玻璃帷幕', level: Level3, clock: [1 * 60 + 10, 228] }
+  ];
+  var chIdx = 0;
+  CHS[0].L = Sim.indexLevel(Level1.build());
+  var L = CHS[0].L;
+
+  var g = Sim.newGame(L);
+  var state = 'title';          // title | intro | play | pause | end
+  var time = 0, acc = 0, last = 0, scale = 1, playTime = 0, deadT = 0, winT = 0;
+  var cam = { x: -400, y: -470, ty: -470, look: 0, shake: 0, hi: 0, gy: 0 };
+  var fx = newFx();
+  var keys = { l: false, r: false, jump: false }, touch = { l: false, r: false, jump: false };
+  var msgQ = [], msgCur = null, zoneCard = null, zonesSeen = {};
+  var lastSec = -1;
+  var quality = 1, slowT = 0, frameAvg = 1 / 60;   // 裝置跑不動時自動降低解析度
+
+  function newFx() {
+    return { parts: [], back: [], springSq: {}, anim: { face: 1, sx: 1, sy: 1, phase: 0, rot: 0, tuck: 0, spinT: -1, spinDur: 0.46, spinTurns: 1 }, ghosts: [], baseY: null, lanyard: null, flash: 0, fade: 0, trail: 0, progShown: null };
+  }
+
+  // ---------- 劇情文字 ----------
+  var WHO = {
+    boss: { name: '王經理', col: '#ff5a4a', tag: '王' },
+    ai: { name: '靈犀', col: '#5ff2ff', tag: '犀' },
+    mom: { name: '媽', col: '#ffd24a', tag: '媽' },
+    chen: { name: '同事小陳', col: '#7dff9a', tag: '陳' },
+    vc: { name: '方董', col: '#c9a0ff', tag: '方' }
+  };
+  var MSG = {
+    boss1: [['boss', '報告再改一版，明早九點前放我桌上。']],
+    goal: [['ai', '目標：黎明創業大賽報名處，06:00 截止。末班捷運已離站，建議路線：屋頂。']],
+    node: [['ai', '偵測到可以連線的裝置。在空中靠近它，等鎖定環變白時再按一次跳躍，就能借力翻身。']],
+    climb: [['ai', '隔壁那棟比較高。踩著冷氣機往上，最後兩個訊號點要一左一右接起來。']],
+    drop: [['ai', '路在下面。往下跳之前先看落點，有時候不能跳太遠。']],
+    shaft: [['ai', '這條天井直通樓下。在半空中左右閃開漏電線；底下那兩個訊號點可以輪流借力，等電弧熄掉。']],
+    mom: [['mom', '吃飯了沒？不要又加班到半夜，身體要顧。']],
+    once: [['ai', '冒紫色火花的裝置快壞了，借力一次就會斷電，幾秒後才恢復。']],
+    crumble: [['ai', '前方鐵皮鏽蝕嚴重。踩上去就快走。']],
+    boss2: [['boss', '在嗎？'], ['boss', '已讀不回是什麼意思？']],
+    drone: [['ai', '外送無人機也能借力。看準它的位置再跳。']],
+    fan: [['ai', '紅色的東西都別碰。抽風扇尤其不要。']],
+    spring: [['ai', '夜市的遮雨棚彈性很好，跳上去試試。']],
+    flame: [['ai', '快炒店的爐火有節奏。等火滅了再過。']],
+    tea: [['ai', '偵測到珍珠奶茶。非必要，但蒐集可以提升士氣。']],
+    ladder: [['ai', '訊號點一左一右往上排。每借力一次就往另一邊靠，中間的小平台可以喘口氣。']],
+    c2go: [['ai', '目標：海景飯店頂樓，午夜前。巷子淹水了，水裡有漏電——別掉下去。'], ['ai', '今晚的風會幫你，也會害你。看風的線條往哪邊飄。']],
+    c2well: [['boss', '聽說你到處在找錢？巨塔隨時歡迎你回來——當約聘。'], ['ai', '已讀。不回。']],
+    c2scaf: [['mom', '颱風天不要亂跑！到了打給我，有沒有吃飯？']],
+    c2sign: [['ai', '招牌區停電中，燈一亮一暗。暗的時候借不到力。']],
+    c2roof: [['vc', '還有二十分鐘。我的車已經在樓下了。']],
+    c2final: [['ai', '最後一段。風向會一直變，順著它跳。頂樓的燈還亮著。']],
+    c3go: [['ai', '目標：巨塔科技總部 88 樓機房，天亮前。門禁卡被停用了，保全系統全開。'], ['ai', '紅色的都是雷射：會轉的、會擺的、會掃的，碰到就出局。先看它怎麼動再走。']],
+    c3office: [['boss', '那份原始碼從你寫下第一行開始，就是公司的。你告不贏。'], ['ai', '已讀。存證。']],
+    c3shaft: [['ai', '電梯井。貨梯還在跑，搭上去。井裡會掉碎玻璃，記得抬頭。']],
+    c3server: [['mom', '這麼晚還沒睡？不要太累，身體比較重要。']],
+    c3wall: [['vc', '董事會明早九點。拿得出證據，我就挺你到底。'], ['ai', '外面風很大。玻璃一踩就碎，不要停。']],
+    c3final: [['ai', '最後三層。88 樓機房的燈還亮著。']],
+    low: [['ai', '頭上有漏電線。輕點一下跳躍只會小跳，按久一點才會跳高。']],
+    wheel: [['ai', '轉輪會繞著軸心轉。看準它轉開的空檔再過。']],
+    lanes: [['ai', '火球分上下兩層。看清楚哪一層有空檔，隨時換層。']],
+    boost: [['ai', '發綠光的會把你往箭頭方向彈出去。']],
+    temple: [['mom', '我今天去廟裡幫你求了平安符。工作順利最重要。']],
+    colleague: [['chen', '欸你真的跑了喔？經理在群組整個爆氣。']],
+    arc: [['ai', '高壓電弧有固定節拍。數拍子，等它熄了再過。']],
+    fired: [['boss', '你明天不用來了！'], ['ai', '正合我意。']],
+    final: [['ai', '報名處就在樓頂。天快亮了。']]
+  };
+  var INTRO1 = [
+    ['23:47　巨塔科技，十七樓。', '林哲宇，二十八歲，韌體工程師。\n今天是他連續加班的第十九天。'],
+    ['抽屜裡躺著一片晶片。', '那是他熬了半年夜做出來的 AI 晶片「靈犀」。\n主管只看了一眼：「沒有市場。」'],
+    ['黎明創業大賽，清晨六點截止報名。', '末班捷運已經開走。\n剩下的路，只有屋頂。']
+  ];
+  var INTRO2 = [
+    ['三個月後。19:40，車庫。', '林哲宇辭職後的第九十一天。\n公司只有一張摺疊桌、一台示波器，和撐不到月底的存款。'],
+    ['唯一肯見面的投資人，明天一早離開台灣。', '方董的班機取消了，人困在港邊的海景飯店。\n「午夜前到得了，我就給你十分鐘。」'],
+    ['颱風登陸。', '馬路淹了，捷運停了。\n剩下的路在巷子裡：天井、鷹架、招牌，一格一格繞上頂樓。']
+  ];
+  var INTRO3 = [
+    ['又過了三個月。01:10，信義區。', '靈犀拿到第一筆資金的第九十天。\n巨塔科技宣布：明天早上要發表一款「自行研發」的 AI 助理。'],
+    ['一模一樣的介面，一模一樣的錯字。', '那是林哲宇離職前留在公司伺服器裡的原始碼。\n誰動過它，紀錄只有一份，在總部 88 樓的機房。'],
+    ['門禁卡早就被停用了。', '保全雷射全開，電梯鎖住。\n剩下的路只有一條：從一樓大廳，一層一層爬上去。']
+  ];
+  var INTRO = INTRO1;
+  CHS[0].intro = INTRO1; CHS[1].intro = INTRO2; CHS[2].intro = INTRO3;
+  CHS[0].end = ['第一章〈加班夜〉完', '05:58，報名完成。林哲宇把訊息傳了出去：「王經理，報告我不改了。我要去改變世界。」天亮了。', '第二章〈颱風夜〉已開放：在巷弄裡上下左右繞，還要跟颱風的風打交道。'];
+  CHS[1].end = ['第二章〈颱風夜〉完', '23:58，頂樓酒吧。林哲宇把濕透的背包放上桌，原型機亮了。方董看了十分鐘，只說一句：「明天把合約帶來。」', '第三章〈玻璃帷幕〉已開放：潛進一棟玻璃帷幕大樓一路往上爬，雷射、電扶梯、碎玻璃都是新的。'];
+  CHS[2].end = ['第三章〈玻璃帷幕〉完', '04:58，88 樓機房。存取紀錄一筆一筆跳出來：帳號是王經理的，時間是林哲宇離職那一晚。靈犀把備份傳給方董，只附了一句話：「明天九點，董事會見。」', '第四章製作中：發表會當天，兩家公司站上同一個舞台。'];
+
+  // ---------- 存檔與遊玩紀錄 ----------
+  // 全部紀錄放在同一份資料裡：每一章的進行中進度、最佳成績、累計數字，加上最近的通關紀錄。
+  // 先存在這台裝置（localStorage）；網頁版登入後會再同步一份到個人的雲端空間，換裝置也接得上。
+  var STORE_KEY = 'flip.save.v5';
+  function blankStore() { return { v: 5, updated: 0, chapter: 0, ch: {}, total: { time: 0, deaths: 0, clears: 0 }, log: [] }; }
+  function num(v, d) { v = Number(v); return isFinite(v) && v >= 0 ? v : (d || 0); }
+  function ints(a, max) { var o = [], seen = {}; if (Array.isArray(a)) for (var i = 0; i < a.length && o.length < 200; i++) { var v = Math.floor(Number(a[i])); if (v >= 0 && v < (max || 1e4) && !seen[v]) { seen[v] = 1; o.push(v); } } return o; }
+  // 外來的資料（舊存檔、雲端）一律重新整理成乾淨的格式
+  function cleanStore(raw) {
+    var st = blankStore(); if (!raw || typeof raw !== 'object') return st;
+    st.updated = num(raw.updated); st.chapter = Math.min(CHS.length - 1, Math.floor(num(raw.chapter)));
+    var t = raw.total || {}; st.total = { time: num(t.time), deaths: Math.floor(num(t.deaths)), clears: Math.floor(num(t.clears)) };
+    for (var i = 0; i < CHS.length; i++) {
+      var c = raw.ch && raw.ch[i]; if (!c || typeof c !== 'object') continue;
+      var o = { lv: String(c.lv || '').slice(0, 40), run: null, runAt: num(c.runAt), best: null, clears: Math.floor(num(c.clears)), time: num(c.time), deaths: Math.floor(num(c.deaths)), teas: ints(c.teas), minDeaths: c.minDeaths == null ? null : Math.floor(num(c.minDeaths)) };
+      if (c.best && typeof c.best === 'object') o.best = { time: num(c.best.time), deaths: Math.floor(num(c.best.deaths)), teas: Math.floor(num(c.best.teas)), hidden: Math.floor(num(c.best.hidden)) };
+      if (c.run && typeof c.run === 'object') o.run = { lv: String(c.run.lv || '').slice(0, 40), at: num(c.run.at), cp: Math.floor(num(c.run.cp)), deaths: Math.floor(num(c.run.deaths)), time: num(c.run.time), teas: ints(c.run.teas), trig: Math.floor(num(c.run.trig)), zones: (Array.isArray(c.run.zones) ? c.run.zones : []).filter(function (z) { return typeof z === 'string' && z.length < 4; }).slice(0, 12) };
+      if (o.run && !o.runAt) o.runAt = o.run.at;
+      st.ch[i] = o;
+    }
+    if (Array.isArray(raw.log)) st.log = raw.log.filter(function (e) { return e && typeof e === 'object'; }).map(function (e) {
+      return { t: num(e.t), ch: Math.min(CHS.length - 1, Math.floor(num(e.ch))), time: num(e.time), deaths: Math.floor(num(e.deaths)), teas: Math.floor(num(e.teas)), hidden: Math.floor(num(e.hidden)) };
+    }).sort(function (a, b) { return b.t - a.t; }).slice(0, 20);
+    return st;
+  }
+  // 兩份紀錄合併：成績取較好的、累計取較大的、進行中的進度取較新的
+  function mergeStore(a, b) {
+    var st = blankStore(), i;
+    st.updated = Math.max(a.updated, b.updated); st.chapter = a.updated >= b.updated ? a.chapter : b.chapter;
+    st.total = { time: Math.max(a.total.time, b.total.time), deaths: Math.max(a.total.deaths, b.total.deaths), clears: Math.max(a.total.clears, b.total.clears) };
+    for (i = 0; i < CHS.length; i++) {
+      var x = a.ch[i], y = b.ch[i]; if (!x && !y) continue;
+      if (!x || !y) { st.ch[i] = x || y; continue; }
+      var newer = x.runAt >= y.runAt ? x : y; // 「重新開始」或通關把進度清掉也算一次更新，所以比的是最後動到進度的時間
+      st.ch[i] = {
+        lv: x.lv, run: newer.run, runAt: newer.runAt,
+        best: !x.best ? y.best : !y.best ? x.best : (x.best.time <= y.best.time ? x.best : y.best),
+        clears: Math.max(x.clears, y.clears), time: Math.max(x.time, y.time), deaths: Math.max(x.deaths, y.deaths),
+        teas: ints(x.teas.concat(y.teas)),
+        minDeaths: x.minDeaths == null ? y.minDeaths : y.minDeaths == null ? x.minDeaths : Math.min(x.minDeaths, y.minDeaths)
+      };
+    }
+    var seen = {};
+    st.log = a.log.concat(b.log).filter(function (e) { var k = e.t + ':' + e.ch; if (seen[k]) return false; seen[k] = 1; return true; }).sort(function (p, q) { return q.t - p.t; }).slice(0, 20);
+    return st;
+  }
+  var store = blankStore();
+  (function () {
+    try { store = cleanStore(JSON.parse(localStorage.getItem(STORE_KEY) || 'null')); } catch (e) { }
+  })();
+  // 成績只跟同一張地圖比：地圖改版後（例如第一章從 110 段改回 56 段），那一章的最佳成績、最少失誤、
+  // 珍奶和進行中的進度都歸零，累計的遊玩時間與通關次數留著。沒有版本記號的舊紀錄只有第一章算舊地圖。
+  function tagOf(lv) { return lv.cps.length + '.' + lv.teas.length + '.' + lv.nodes.length; }
+  function fitStore(st) {
+    for (var i = 0; i < CHS.length; i++) {
+      var r = st.ch[i]; if (!r) continue;
+      var c = CHS[i], tag = tagOf(c.L || (c.L = Sim.indexLevel(c.level.build())));
+      if ((r.lv || (i === 0 ? 'old' : tag)) !== tag) { r.best = null; r.minDeaths = null; r.teas = []; r.run = null; }
+      r.lv = tag;
+    }
+    return st;
+  }
+  fitStore(store);
+  function rec() { return store.ch[chIdx] || (store.ch[chIdx] = { lv: tagOf(L), run: null, runAt: 0, best: null, clears: 0, time: 0, deaths: 0, teas: [], minDeaths: null }); }
+  function levelTag() { return tagOf(L); }
+  function savedRun() { var r = store.ch[chIdx] && store.ch[chIdx].run; return r && r.cp > 0 && r.lv === levelTag() ? r : null; }
+  function persist() {
+    store.updated = Date.now(); store.chapter = chIdx;
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (e) { }
+    cloudPush();
+  }
+  // 把這一輪新增的時間與失誤記進累計數字
+  var flushT = 0, flushD = 0;
+  function flushTotals() {
+    var r = rec(), dT = Math.max(0, playTime - flushT), dD = Math.max(0, g.deaths - flushD);
+    flushT = playTime; flushD = g.deaths;
+    r.time += dT; r.deaths += dD; store.total.time += dT; store.total.deaths += dD;
+    for (var i = 0; i < g.teaGot.length; i++) if (g.teaGot[i] && r.teas.indexOf(i) < 0) r.teas.push(i);
+  }
+  function saveProgress() {
+    var teas = [];
+    for (var i = 0; i < g.teaGot.length; i++) if (g.teaGot[i]) teas.push(i);
+    flushTotals();
+    rec().runAt = Date.now();
+    rec().run = g.won ? null : { lv: levelTag(), at: Date.now(), cp: g.cp, deaths: g.deaths, time: playTime, teas: teas, trig: g.nextTrig, zones: Object.keys(zonesSeen) };
+    persist();
+  }
+
+  // 雲端同步（只有發佈成網頁、而且登入時才有；沒有就只存在這台裝置）
+  var cloud = { doc: null, ready: false, dirty: false, busy: false, last: 0, timer: 0, state: 'local' };
+  function cloudInit(tries) {
+    if (cloud.doc || cloud.asked) return;
+    if (!window.claude || typeof window.claude.use !== 'function') { if ((tries || 0) < 4) setTimeout(function () { cloudInit((tries || 0) + 1); }, 1500); return; }
+    cloud.asked = true;
+    Promise.all([window.claude.use('db'), window.claude.use('user')]).then(function (r) {
+      var db = r[0], user = r[1]; if (!db || !user) return null;
+      return Promise.resolve(user.id()).then(function (id) {
+        if (!id) return;
+        cloud.doc = db.doc('data/users/' + id + '/flip');
+        cloud.state = 'loading'; cloudRead(0);
+        // 十秒內沒有回應就先當成只存在這台裝置（之後有回應還是會接上）
+        setTimeout(function () { if (!cloud.ready && cloud.state === 'loading') { cloud.state = 'local'; if ($('records').classList.contains('show')) renderRecords(); } }, 10000);
+      });
+    }).catch(function () { cloud.state = 'local'; });
+  }
+  function fresh(snap) { return snap && !(snap.metadata && snap.metadata.fromCache); }
+  function keepLocal() { try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (e) { } }
+  function cloudRead(tries) {
+    cloud.doc.get().then(function (snap) {
+      // 只有伺服器真的回答過，才知道雲端有沒有資料；在那之前不寫入，免得蓋掉別台裝置的紀錄
+      if (!fresh(snap)) { if (tries < 4) setTimeout(function () { cloudRead(tries + 1); }, 2500); else cloud.state = 'local'; return; }
+      var remote = snap.exists ? fitStore(cleanStore(snap.data())) : null;
+      if (remote) {
+        store = mergeStore(store, remote); keepLocal();
+        cloud.dirty = JSON.stringify(store) !== JSON.stringify(remote);
+      } else cloud.dirty = store.updated > 0;
+      cloud.ready = true; cloud.state = 'synced';
+      if (state === 'title') { refreshTitle(); if ($('records').classList.contains('show')) renderRecords(); }
+      if (cloud.dirty) cloudPush();
+    }).catch(function () { cloud.state = 'local'; });
+  }
+  function cloudPush() {
+    cloud.dirty = true;
+    if (!cloud.ready || cloud.busy || cloud.timer) return;
+    var wait = Math.max(0, 4000 - (Date.now() - cloud.last));
+    cloud.timer = setTimeout(function () {
+      cloud.timer = 0; if (!cloud.dirty) return;
+      cloud.dirty = false; cloud.busy = true; cloud.last = Date.now();
+      // 寫入前先讀一次：別台裝置在這段時間存的紀錄要先合併進來，不能整份蓋掉
+      cloud.doc.get().then(function (snap) {
+        if (!fresh(snap)) throw new Error('offline');
+        if (snap.exists) { store = mergeStore(store, fitStore(cleanStore(snap.data()))); keepLocal(); }
+        return cloud.doc.set(JSON.parse(JSON.stringify(store)));
+      }).then(function () { cloud.busy = false; cloud.state = 'synced'; if (cloud.dirty) cloudPush(); })
+        .catch(function () { cloud.busy = false; cloud.dirty = true; cloud.state = 'error'; });
+    }, wait);
+  }
+
+  // ---------- 版面 ----------
+  function resize() {
+    var vw = window.innerWidth, vh = window.innerHeight;
+    var portrait = vh > vw * 1.1;
+    var cw = vw, ch = vh;
+    if (portrait) ch = Math.min(Math.round(vh * 0.6), Math.round(vw * 0.72));
+    else { var asp = cw / ch; if (asp > 2.4) cw = Math.round(ch * 2.4); else if (asp < 1.3) ch = Math.round(cw / 1.3); }
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    while (cw * dpr * ch * dpr > 2.4e6 && dpr > 1) dpr -= 0.25;
+    dpr *= quality;
+    cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+    var stage = $('stage');
+    stage.style.width = cw + 'px'; stage.style.height = ch + 'px';
+    // 小螢幕（手機）把鏡頭拉近一點，角色看起來比較大
+    var LH = ch < 520 ? 600 : 720;
+    scale = cv.height / LH;
+    Art.size(cv.width / scale, LH);
+    document.body.classList.toggle('portrait', portrait);
+    // 介面文字跟著畫面高度縮放
+    stage.style.fontSize = Math.max(11, ch / 45) + 'px';
+  }
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', function () { setTimeout(resize, 200); });
+
+  // ---------- 輸入 ----------
+  var KEYMAP = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', Space: 'jump', KeyZ: 'jump', ArrowUp: 'jump', KeyW: 'jump', KeyK: 'jump', KeyX: 'jump' };
+  window.addEventListener('keydown', function (e) {
+    var k = KEYMAP[e.code];
+    if (k) { keys[k] = true; e.preventDefault(); }
+    if (e.repeat) return;
+    Sfx.init();
+    if (state === 'title' && (e.code === 'Space' || e.code === 'Enter')) { startOrContinue(); }
+    else if (state === 'intro' && (e.code === 'Space' || e.code === 'Enter')) nextIntro();
+    else if (state === 'end' && e.code === 'Enter') restart();
+    else if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
+    else if (e.code === 'KeyR' && state === 'play') killPlayer();
+    else if (e.code === 'KeyM') toggleMute();
+  });
+  window.addEventListener('keyup', function (e) { var k = KEYMAP[e.code]; if (k) { keys[k] = false; e.preventDefault(); } });
+  window.addEventListener('blur', function () { keys.l = keys.r = keys.jump = false; touch.l = touch.r = touch.jump = false; if (state === 'play') togglePause(); });
+
+  // 觸控：左邊是可以滑動切換方向的搖桿墊，右邊是跳躍鍵
+  function bindPad() {
+    var pad = $('pad'), jump = $('jump'), padId = null;
+    function padSet(e) {
+      var r = pad.getBoundingClientRect(), x = e.clientX - (r.left + r.width / 2);
+      var dead = r.width * 0.06;
+      touch.l = x < -dead; touch.r = x > dead;
+      pad.classList.toggle('L', touch.l); pad.classList.toggle('R', touch.r);
+    }
+    pad.addEventListener('pointerdown', function (e) { e.preventDefault(); Sfx.init(); padId = e.pointerId; try { pad.setPointerCapture(padId); } catch (_) { } padSet(e); });
+    pad.addEventListener('pointermove', function (e) { if (e.pointerId === padId) { e.preventDefault(); padSet(e); } });
+    function padEnd(e) { if (e.pointerId !== padId) return; padId = null; touch.l = touch.r = false; pad.classList.remove('L', 'R'); }
+    pad.addEventListener('pointerup', padEnd); pad.addEventListener('pointercancel', padEnd);
+    var jumpIds = {};
+    jump.addEventListener('pointerdown', function (e) { e.preventDefault(); Sfx.init(); jumpIds[e.pointerId] = 1; try { jump.setPointerCapture(e.pointerId); } catch (_) { } touch.jump = true; jump.classList.add('on'); });
+    function jEnd(e) { delete jumpIds[e.pointerId]; if (!Object.keys(jumpIds).length) { touch.jump = false; jump.classList.remove('on'); } }
+    jump.addEventListener('pointerup', jEnd); jump.addEventListener('pointercancel', jEnd);
+    window.addEventListener('pointerdown', function (e) { if (e.pointerType === 'touch') document.body.classList.add('touch'); }, true);
+    if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
+    document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+  }
+
+  function show(id, on) { $(id).classList.toggle('show', !!on); }
+  function setState(s) {
+    state = s;
+    show('title', s === 'title'); if (s !== 'title') show('records', false); show('intro', s === 'intro'); show('pause', s === 'pause'); show('end', s === 'end');
+    document.body.classList.toggle('playing', s === 'play');
+  }
+
+  // ---------- 流程 ----------
+  var introIdx = 0, typeT = 0;
+  function startOrContinue() { if (savedRun()) continueRun(); else newRun(); }
+  function newRun() {
+    Sfx.init(); Sfx.play('ui');
+    rec().run = null; rec().runAt = Date.now(); persist();
+    g = Sim.newGame(L); fx = newFx(); playTime = 0; flushT = 0; flushD = 0; msgQ = []; msgCur = null; zonesSeen = {}; lastSec = -1; winT = 0;
+    if (L.cpMsg && L.cpMsg[0]) (MSG[L.cpMsg[0]] || []).forEach(function (m) { msgQ.push(m); });
+    snapCam();
+    introIdx = 0; typeT = 0; setState('intro'); renderIntro();
+  }
+  function continueRun() {
+    Sfx.init(); Sfx.play('ui');
+    var r = savedRun(); if (!r) { newRun(); return; }
+    g = Sim.newGame(L); fx = newFx();
+    g.cp = Math.min(r.cp, L.cps.length - 1); g.deaths = r.deaths || 0; g.nextTrig = r.trig || 0; playTime = r.time || 0;
+    flushT = playTime; flushD = g.deaths;
+    (r.teas || []).forEach(function (i) { if (i < g.teaGot.length) { g.teaGot[i] = 1; g.teaCount++; } });
+    zonesSeen = {}; (r.zones || []).forEach(function (z) { zonesSeen[z] = 1; });
+    Sim.respawn(g); msgQ = []; msgCur = null; lastSec = g.sec; winT = 0;
+    snapCam(); beginPlay();
+  }
+  function beginPlay() { setState('play'); Sfx.music(true); acc = 0; }
+  function renderIntro() {
+    $('introHead').textContent = INTRO[introIdx][0];
+    $('introBody').textContent = ''; typeT = 0;
+    $('introDots').textContent = (introIdx + 1) + ' / ' + INTRO.length;
+  }
+  function nextIntro() {
+    var full = INTRO[introIdx][1];
+    if ($('introBody').textContent.length < full.length) { typeT = 1e6; return; }
+    Sfx.play('ui');
+    introIdx++;
+    if (introIdx >= INTRO.length) beginPlay(); else renderIntro();
+  }
+  function togglePause() {
+    if (state === 'play') { setState('pause'); Sfx.music(false); }
+    else if (state === 'pause') { setState('play'); Sfx.music(true); acc = 0; }
+  }
+  function toggleMute() {
+    Sfx.mute(!Sfx.muted);
+    $('btnMute').classList.toggle('off', Sfx.muted); $('pMute').textContent = Sfx.muted ? '聲音：關' : '聲音：開';
+  }
+  function killPlayer() { if (!g.p.dead && !g.won) { g.p.dead = true; g.deaths++; onDie(); } }
+  function restart() { rec().run = null; rec().runAt = Date.now(); persist(); setState('title'); refreshTitle(); g = Sim.newGame(L); fx = newFx(); snapCam(); Sfx.music(false); }
+  function refreshTitle() {
+    var has = !!savedRun(), r = store.ch[chIdx];
+    $('tContinue').style.display = has ? '' : 'none';
+    if (has) $('tContinue').textContent = '繼續遊玩';
+    $('tStart').textContent = has ? '重新開始' : '開始';
+    $('tStart').classList.toggle('ghost', has);
+    var b = r && r.best;
+    $('tBest').textContent = b ? '最佳紀錄　' + fmtTime(b.time) + '　失誤 ' + b.deaths + ' 次' : '';
+  }
+  // 遊玩紀錄：通關過的章節才列出珍奶、失誤這些數字
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function fmtLong(t) { var h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60); return h ? h + ' 小時 ' + m + ' 分' : m ? m + ' 分 ' + Math.floor(t % 60) + ' 秒' : Math.floor(t) + ' 秒'; }
+  function fmtDate(ms) { var d = new Date(ms), z = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '/' + z(d.getMonth() + 1) + '/' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()); }
+  function renderRecords() {
+    var box = $('recBody'); box.textContent = '';
+    var sum = el('div', 'rec-sum');
+    [['總遊玩時間', fmtLong(store.total.time)], ['通關次數', store.total.clears + ' 次']].forEach(function (p) { var d = el('div'); d.appendChild(el('dt', null, p[0])); d.appendChild(el('dd', null, p[1])); sum.appendChild(d); });
+    box.appendChild(sum);
+    for (var i = 0; i < CHS.length; i++) {
+      var c = CHS[i], r = store.ch[i], card = el('div', 'rec-ch');
+      card.appendChild(el('h3', null, c.name));
+      if (!r || (!r.clears && !r.time)) card.appendChild(el('p', 'rec-dim', '還沒開始'));
+      else if (!r.clears) {
+        card.appendChild(el('p', null, (r.run ? '進行中，已自動存檔' : '尚未通關') + '　累計遊玩 ' + fmtLong(r.time)));
+        card.appendChild(el('p', 'rec-dim', '通關之後，這裡會列出時間、失誤與珍奶的完整紀錄。'));
+      } else {
+        var lv = c.L || (c.L = Sim.indexLevel(c.level.build())), all = 0, hAll = 0, got = 0, hGot = 0;
+        for (var k = 0; k < lv.teas.length; k++) { var hd = lv.teas[k].hidden, have = r.teas.indexOf(k) >= 0; if (hd) { hAll++; if (have) hGot++; } else { all++; if (have) got++; } }
+        var rows = [['最佳時間', r.best ? fmtTime(r.best.time) : '—'], ['最少失誤', r.minDeaths == null ? '—' : r.minDeaths + ' 次'], ['通關', r.clears + ' 次'], ['珍奶', got + ' / ' + all], ['隱藏珍奶', hGot + ' / ' + hAll], ['累計遊玩', fmtLong(r.time)], ['累計失誤', r.deaths + ' 次']];
+        var dl = el('dl', 'rec-grid');
+        rows.forEach(function (p) { var d = el('div'); d.appendChild(el('dt', null, p[0])); d.appendChild(el('dd', null, p[1])); dl.appendChild(d); });
+        card.appendChild(dl);
+        if (r.run) card.appendChild(el('p', 'rec-dim', '另有一輪進行中，已自動存檔。'));
+      }
+      box.appendChild(card);
+    }
+    if (store.log.length) {
+      var lg = el('div', 'rec-ch'); lg.appendChild(el('h3', null, '最近的通關'));
+      store.log.slice(0, 8).forEach(function (e) {
+        lg.appendChild(el('p', 'rec-log', fmtDate(e.t) + '　' + CHS[e.ch].short + '　' + fmtTime(e.time) + '　失誤 ' + e.deaths + '　珍奶 ' + e.teas + (e.hidden ? '（含隱藏 ' + e.hidden + '）' : '')));
+      });
+      box.appendChild(lg);
+    }
+    $('recSync').textContent = cloud.state === 'synced' ? '紀錄已同步到你的帳號，換裝置也能接著玩。' : cloud.state === 'loading' ? '正在讀取雲端紀錄…' : cloud.state === 'error' ? '雲端同步暫時失敗，紀錄仍存在這台裝置。' : '紀錄存在這台裝置的瀏覽器裡。';
+  }
+  // 換章節：換關卡、換存檔、回到標題
+  function setChapter(i) {
+    chIdx = i; var c = CHS[i];
+    if (!c.L) c.L = Sim.indexLevel(c.level.build());
+    L = c.L; INTRO = c.intro;
+    g = Sim.newGame(L); fx = newFx(); playTime = 0; flushT = 0; flushD = 0; msgQ = []; msgCur = null; zoneCard = null; zonesSeen = {}; lastSec = -1; winT = 0;
+    snapCam();
+    $('tSeal').textContent = c.name;
+    for (var k = 0; k < CHS.length; k++) $('ch' + (k + 1)).classList.toggle('on', k === i);
+    store.chapter = i; try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (e) { }
+    setState('title'); refreshTitle(); Sfx.music(false);
+  }
+  function fmtTime(t) { var m = Math.floor(t / 60), s = Math.floor(t % 60), c = Math.floor((t * 10) % 10); return m + ':' + (s < 10 ? '0' : '') + s + '.' + c; }
+  function clockAt(prog) { var ck = CHS[chIdx].clock, mins = ck[0] + Math.round(prog * ck[1]); mins %= 1440; var h = Math.floor(mins / 60), m = mins % 60; return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m; }
+
+  function finish() {
+    var tt = teaTally(), r = rec(), now = { time: playTime, deaths: g.deaths, teas: g.teaCount, hidden: tt.hGot };
+    var better = !r.best || now.time < r.best.time;
+    if (better) r.best = now;
+    flushTotals();
+    r.clears++; store.total.clears++; r.run = null; r.runAt = Date.now();
+    r.minDeaths = r.minDeaths == null ? g.deaths : Math.min(r.minDeaths, g.deaths);
+    store.log.unshift({ t: Date.now(), ch: chIdx, time: playTime, deaths: g.deaths, teas: g.teaCount, hidden: tt.hGot }); store.log.length = Math.min(store.log.length, 20);
+    persist();
+    var rank = g.deaths <= 10 ? '準時下班傳說' : g.deaths <= 40 ? '屋頂通勤達人' : g.deaths <= 100 ? '責任制倖存者' : '不屈的社畜';
+    $('eTime').textContent = fmtTime(playTime); $('eDeaths').textContent = g.deaths; $('eTeas').textContent = tt.got + ' / ' + tt.all + '　隱藏 ' + tt.hGot + ' / ' + tt.hAll;
+    $('eRank').textContent = rank; $('eNew').style.display = better ? '' : 'none';
+    var en = CHS[chIdx].end; $('eHead').textContent = en[0]; $('eStory').textContent = en[1]; $('eNext').textContent = en[2];
+    $('eNextBtn').style.display = chIdx + 1 < CHS.length ? '' : 'none';
+    setState('end'); Sfx.music(false);
+  }
+
+  // ---------- 特效 ----------
+  function spawn(list, o) { if (list.length < 500) list.push(o); }
+  function burst(x, y, n, col, speed, life, size, add) {
+    for (var i = 0; i < n; i++) {
+      var a = Math.random() * Art.TAU, s = speed * (0.3 + Math.random() * 0.7);
+      spawn(fx.parts, { x: x, y: y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, g: 500, life: life * (0.5 + Math.random() * 0.5), max: life, r: size * (0.6 + Math.random() * 0.8), col: col, shrink: true, add: add });
+    }
+  }
+  function dust(x, y, n, dir) {
+    for (var i = 0; i < n; i++) spawn(fx.back, { x: x + (Math.random() - 0.5) * 16, y: y - 2, vx: (Math.random() - 0.5) * 120 + (dir || 0) * 60, vy: -Math.random() * 70, g: 120, life: 0.35 + Math.random() * 0.2, max: 0.55, r: 5 + Math.random() * 4, col: 'rgba(200,212,240,0.55)', shrink: true });
+  }
+  function floatText(x, y, text, col, size) { spawn(fx.parts, { kind: 'text', x: x, y: y, vx: 0, vy: -46, g: 0, life: 1.3, max: 1.3, r: size || 22, col: col, text: text }); }
+  var _np = { x: 0, y: 0 };
+
+  function onDie() {
+    var p = g.p;
+    Sfx.play('die'); cam.shake = 14; fx.flash = 0.6; deadT = 0;
+    burst(p.x, p.y - 26, 26, '#5ff2ff', 420, 0.7, 7, true); burst(p.x, p.y - 26, 12, '#ffffff', 300, 0.5, 5, true);
+    spawn(fx.parts, { kind: 'ring', x: p.x, y: p.y - 26, vx: 0, vy: 0, g: 0, life: 0.45, max: 0.45, r: 8, grow: 90, col: '#5ff2ff' });
+  }
+
+  // 翻身：在空中轉 turns 圈
+  function flip(turns, dur) { var a = fx.anim; a.spinT = 0; a.spinDur = dur; a.spinTurns = turns; }
+
+  function handleEvents() {
+    var ev = g.ev, p = g.p, a = fx.anim;
+    for (var i = 0; i < ev.length; i++) {
+      var e = ev[i];
+      if (e === 'jump') { Sfx.play('jump'); dust(p.x, p.y, 5, -p.face); a.sx = 0.82; a.sy = 1.2; }
+      else if (e === 'land') { Sfx.play('land'); dust(p.x, p.y, 6, 0); a.sx = 1.2; a.sy = 0.8; }
+      else if (e === 'node') {
+        var n = L.nodes[ev[++i]]; Sim.posOf(n, g.t, _np);
+        var col = Art.COL[n.type];
+        Sfx.play(n.type === 'boost' ? 'boost' : 'node');
+        spawn(fx.parts, { kind: 'ring', x: _np.x, y: _np.y, vx: 0, vy: 0, g: 0, life: 0.4, max: 0.4, r: 14, grow: 70, col: col });
+        burst(_np.x, _np.y, n.type === 'once' ? 16 : 9, col, 300, 0.5, 6, true);
+        a.sx = 0.84; a.sy = 1.18; fx.trail = n.type === 'boost' ? 0.6 : 0.3; fx.flash = Math.max(fx.flash, 0.12);
+        if (n.type === 'boost') flip(2, 0.6); else flip(1, 0.46);
+      }
+      else if (e === 'spring') { var k = ev[++i]; fx.springSq[k] = 1; Sfx.play('spring'); a.sx = 0.8; a.sy = 1.25; dust(p.x, p.y, 4, 0); flip(1, 0.7); }
+      else if (e === 'crumble') { ++i; Sfx.play('crumble'); }
+      else if (e === 'die') onDie();
+      else if (e === 'cp') {
+        var ci = ev[++i], c = L.cps[ci]; Sfx.play('cp'); floatText(c.x, c.y - 120, '打卡成功，已存檔', '#5ff2ff', 24); burst(c.x, c.y - 80, 14, '#5ff2ff', 240, 0.6, 6, true); saveProgress();
+        if (L.cpMsg && L.cpMsg[ci]) (MSG[L.cpMsg[ci]] || []).forEach(function (m) { msgQ.push(m); });
+      }
+      else if (e === 'tea') {
+        var t = L.teas[ev[++i]]; Sfx.play('tea');
+        if (t.hidden) { floatText(t.x, t.y - 34, '找到隱藏珍奶！', '#ffe08a', 28); burst(t.x, t.y, 30, '#ffe08a', 340, 0.9, 7, true); fx.flash = Math.max(fx.flash || 0, 0.5); }
+        else { floatText(t.x, t.y - 30, '珍奶 +1', '#ffd9a0', 22); burst(t.x, t.y, 12, '#ffd9a0', 220, 0.6, 6, true); }
+      }
+      else if (e === 'msg') { var list = MSG[ev[++i]] || []; for (var q = 0; q < list.length; q++) msgQ.push(list[q]); }
+      else if (e === 'win') { Sfx.play('win'); winT = 0.001; burst(p.x, p.y - 30, 40, '#ffd27a', 460, 1.2, 8, true); }
+    }
+  }
+
+  function snapCam() {
+    var p = g.p, W = Art.W, H = Art.H;
+    if (L.maze) { cam.look = 0; cam.x = p.x - W * 0.5; cam.ty = p.y - H * 0.56; clampCam(); cam.y = cam.ty; cam.hi = cam.gy = p.y; }
+    else { cam.look = 110; cam.x = p.x - W * 0.4 + cam.look; cam.ty = p.y - H * 0.62; clampCam(); cam.y = cam.ty; cam.hi = cam.gy = p.y; }
+    fx.baseY = L.secs[g.sec].maxY - H * 0.62;
+    fx.lanyard = null;
+  }
+  function clampCam() {
+    var W = Art.W, H = Art.H;
+    if (L.maze) { // 格狀地圖：鏡頭不超出整張地圖太多
+      var b = L.bounds;
+      cam.x = Math.max(b.x0 - 90, Math.min(cam.x, b.x1 + 90 - W));
+      cam.ty = Math.max(b.y0 - 90, Math.min(cam.ty, b.y1 + 60 - H));
+      return;
+    }
+    var sec = L.secs[g.sec], maxY = sec.killY - 90 - H;
+    if (cam.ty > maxY) cam.ty = maxY;
+  }
+
+  function stepGame() {
+    var p = g.p, W = Art.W, H = Art.H, DT = Sim.DT;
+    var inp = { l: keys.l || touch.l, r: keys.r || touch.r, jump: keys.jump || touch.jump };
+    if (g.won) inp = { l: false, r: false, jump: false };
+    Sim.step(g, inp);
+    handleEvents();
+    if (!g.won && !p.dead) playTime += DT;
+    if (p.dead) {
+      deadT += DT;
+      if (deadT > 0.42) fx.fade = Math.min(1, fx.fade + DT * 9);
+      if (deadT > 0.62) { Sim.respawn(g); Sfx.resetCombo(); deadT = 0; snapCam(); }
+    } else if (fx.fade > 0) fx.fade = Math.max(0, fx.fade - DT * 5);
+    p = g.p;
+    if (g.won) { winT += DT; if (winT > 2.2 && state === 'play') finish(); }
+
+    // 角色動畫
+    var a = fx.anim; a.face = p.face;
+    if (p.ground) a.phase += Math.abs(p.vx) * DT * 0.052;
+    a.sx += (1 - a.sx) * 0.2; a.sy += (1 - a.sy) * 0.2;
+    if (a.spinT >= 0) {
+      a.spinT += DT;
+      var su = a.spinT / a.spinDur;
+      if (su >= 1 || p.ground || p.dead) { a.spinT = -1; a.rot = 0; a.tuck = 0; }
+      else {
+        a.rot = a.spinTurns * Art.TAU * (1 - Math.pow(1 - su, 1.7));
+        a.tuck = Math.min(1, Math.sin(su * Math.PI) * 1.8);
+        if (g.frame % 3 === 0 && fx.ghosts.length < 12) fx.ghosts.push({ x: p.x, y: p.y, rot: a.rot, face: p.face, life: 0.22, max: 0.22 });
+      }
+    }
+    if (fx.trail > 0 && !p.dead) { fx.trail -= DT; spawn(fx.back, { x: p.x + (Math.random() - 0.5) * 14, y: p.y - 10 - Math.random() * 36, vx: 0, vy: 0, g: 0, life: 0.3, max: 0.3, r: 7, col: '#5ff2ff', shrink: true, add: true }); }
+    if (p.ground && Math.abs(p.vx) > 250 && g.frame % 9 === 0) dust(p.x - p.face * 8, p.y, 1, -p.face);
+
+    // 掛繩
+    var ax = p.x - p.face * 3, ay = p.y - 44, lp = fx.lanyard, i;
+    if (!lp) { lp = fx.lanyard = []; for (i = 0; i < 7; i++) lp.push({ x: ax - p.face * i * 5, y: ay + i * 2, px: ax - p.face * i * 5, py: ay + i * 2 }); }
+    lp[0].x = ax; lp[0].y = ay;
+    for (i = 1; i < lp.length; i++) {
+      var pt = lp[i], vx = (pt.x - pt.px) * 0.9, vy = (pt.y - pt.py) * 0.9;
+      pt.px = pt.x; pt.py = pt.y; pt.x += vx - p.face * 0.25; pt.y += vy + 0.32 + Math.sin(time * 9 + i) * 0.12;
+    }
+    for (var it = 0; it < 2; it++) for (i = 1; i < lp.length; i++) {
+      var A = lp[i - 1], B = lp[i], dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy) || 0.001, k = (d - 6.5) / d;
+      B.x -= dx * k; B.y -= dy * k;
+    }
+
+    // 鏡頭
+    if (!p.dead && L.maze) { // 格狀地圖：上下左右都跟著角色，往前、往移動的方向多看一點
+      if (Math.abs(p.vx) > 30) cam.look += (p.face * Math.min(120, W * 0.09) - cam.look) * 0.03;
+      cam.x += ((p.x - W * 0.5 + cam.look) - cam.x) * 0.1;
+      var vl = Art.clamp(p.vy * 0.16, -90, 130);
+      cam.ty += ((p.y - H * 0.56 + vl) - cam.ty) * 0.08;
+      if (p.y - cam.ty < H * 0.22) cam.ty = p.y - H * 0.22; if (p.y - cam.ty > H * 0.8) cam.ty = p.y - H * 0.8;
+      clampCam();
+      cam.y += (cam.ty - cam.y) * 0.16;
+    } else if (!p.dead) {
+      var moving = Math.abs(p.vx) > 30;
+      if (moving) cam.look += (p.face * Math.min(150, W * 0.1) - cam.look) * 0.035;
+      var tx = p.x - W * 0.4 + cam.look;
+      cam.x += (tx - cam.x) * 0.14;
+      if (p.ground) { cam.ty += ((p.y - H * 0.62) - cam.ty) * 0.25; cam.hi = cam.gy = p.y; }
+      else {
+        if (p.y < cam.hi) cam.hi = p.y;
+        var fallen = p.y - cam.hi, risen = cam.gy - p.y, lf = 0;
+        if (fallen > 150 && p.vy > 0) lf = 0.62 - 0.27 * Math.min(1, (fallen - 150) / 160);       // 往下掉：把落點留在畫面裡
+        else if (risen > 200 && p.vy < 0) lf = 0.62 + 0.09 * Math.min(1, (risen - 200) / 160);     // 一路往上：多看上面
+        if (lf) cam.ty += ((p.y - H * lf) - cam.ty) * 0.14;
+        if (p.y - cam.ty < H * 0.24) cam.ty = p.y - H * 0.24; if (p.y - cam.ty > H * 0.76) cam.ty = p.y - H * 0.76;
+      }
+      clampCam();
+      cam.y += (cam.ty - cam.y) * 0.12;
+    }
+    if (cam.shake > 0) cam.shake = Math.max(0, cam.shake - DT * 40);
+
+    // 進入新區域
+    if (g.sec !== lastSec) {
+      lastSec = g.sec; var sec = L.secs[g.sec];
+      if (!zonesSeen[sec.zone]) { zonesSeen[sec.zone] = 1; zoneCard = { zone: L.zones[sec.zone], t: 0 }; }
+    }
+    var wantBase = L.secs[g.sec].maxY - H * 0.62;
+    fx.baseY = fx.baseY == null ? wantBase : fx.baseY + (wantBase - fx.baseY) * 0.02;
+    Sfx.intensity(Art.clamp((L.maze ? g.cp / L.cps.length : p.x / L.width) * 1.15, 0, 1));
+  }
+
+  function updateFx(dt) {
+    var lists = [fx.parts, fx.back];
+    for (var q = 0; q < 2; q++) {
+      var ps = lists[q];
+      for (var i = ps.length - 1; i >= 0; i--) {
+        var p = ps[i]; p.life -= dt;
+        if (p.life <= 0) { ps[i] = ps[ps.length - 1]; ps.pop(); continue; }
+        p.vy += (p.g || 0) * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      }
+    }
+    for (var gi = fx.ghosts.length - 1; gi >= 0; gi--) { fx.ghosts[gi].life -= dt; if (fx.ghosts[gi].life <= 0) fx.ghosts.splice(gi, 1); }
+    for (var k in fx.springSq) { fx.springSq[k] -= dt * 4; if (fx.springSq[k] <= 0) delete fx.springSq[k]; }
+    if (fx.flash > 0) fx.flash = Math.max(0, fx.flash - dt * 3);
+    // 訊息佇列
+    if (state === 'play') {
+      if (msgCur) { msgCur.t += dt; if (msgCur.t > msgCur.dur) msgCur = null; }
+      else if (msgQ.length) { var m = msgQ.shift(); msgCur = { who: WHO[m[0]], text: m[1], t: 0, dur: Math.max(3, 1.6 + m[1].length * 0.11) }; Sfx.play('msg'); }
+      if (zoneCard) { zoneCard.t += dt; if (zoneCard.t > 3.6) zoneCard = null; }
+    }
+    if (state === 'intro') {
+      typeT += dt * 26;
+      var full = INTRO[introIdx][1], n = Math.min(full.length, Math.floor(typeT));
+      if ($('introBody').textContent.length !== n) $('introBody').textContent = full.slice(0, n);
+    }
+  }
+
+  // ---------- 畫面上的資訊（HUD） ----------
+  // 珍奶分成一般的和藏起來的
+  function teaTally() {
+    var o = { got: 0, all: 0, hGot: 0, hAll: 0 };
+    for (var i = 0; i < L.teas.length; i++) {
+      if (L.teas[i].hidden) { o.hAll++; if (g.teaGot[i]) o.hGot++; }
+      else { o.all++; if (g.teaGot[i]) o.got++; }
+    }
+    return o;
+  }
+  // 遊玩中只顯示劇情訊息和區域標題；進度、珍奶、失誤都等整章跑完才在結算畫面公布
+  function hud() {
+    var W = Art.W, c = ctx, i;
+    c.textBaseline = 'middle'; c.textAlign = 'left';
+    // 訊息通知
+    if (msgCur) {
+      // 畫面夠寬就放在正上方，太窄就往下挪，避開左上資訊框與右上按鈕
+      var m = msgCur, a = Math.min(1, m.t / 0.25, (m.dur - m.t) / 0.3), cw = Math.min(600, W - 40);
+      var cx = W / 2 - cw / 2, cy = (W >= 980 ? 22 : 84) - (1 - a) * 30;
+      c.font = '500 22px ' + Art.SANS;
+      var lines = Art.wrapText(m.text, cw - 100), ch = 50 + lines.length * 30;
+      c.globalAlpha = Math.max(0, a);
+      c.fillStyle = 'rgba(10,13,36,0.9)'; Art.rr(c, cx, cy, cw, ch, 16); c.fill();
+      c.strokeStyle = m.who.col; c.lineWidth = 2; Art.rr(c, cx, cy, cw, ch, 16); c.stroke();
+      c.fillStyle = m.who.col; c.beginPath(); c.arc(cx + 42, cy + 42, 24, 0, Art.TAU); c.fill();
+      c.fillStyle = '#0a0d24'; c.font = '700 24px ' + Art.SANS; c.textAlign = 'center'; c.fillText(m.who.tag, cx + 42, cy + 43);
+      c.textAlign = 'left'; c.fillStyle = m.who.col; c.font = '700 18px ' + Art.SANS; c.fillText(m.who.name, cx + 82, cy + 24);
+      c.fillStyle = '#f3f6ff'; c.font = '500 22px ' + Art.SANS;
+      for (i = 0; i < lines.length; i++) c.fillText(lines[i], cx + 82, cy + 54 + i * 30);
+      c.globalAlpha = 1;
+    }
+    // 區域標題
+    if (zoneCard) {
+      var t = zoneCard.t, za = Math.min(1, t / 0.6, (3.6 - t) / 0.8), y = Art.H * 0.44;
+      c.globalAlpha = Math.max(0, za); c.textAlign = 'center';
+      var lw = Math.min(1, t / 0.9) * 230;
+      c.fillStyle = '#5ff2ff'; c.fillRect(W / 2 - lw, y - 52, lw * 2, 2); c.fillRect(W / 2 - lw, y + 76, lw * 2, 2);
+      c.fillStyle = '#ffffff'; c.font = '900 68px ' + Art.SERIF; c.fillText(zoneCard.zone.name, W / 2, y);
+      c.fillStyle = '#5ff2ff'; c.font = '700 18px ' + Art.MONO; c.fillText(zoneCard.zone.sub || '', W / 2, y + 52);
+      c.globalAlpha = 1; c.textAlign = 'left';
+    }
+  }
+
+  function render() {
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    var sx = 0, sy = 0;
+    if (cam.shake > 0) { sx = (Math.random() - 0.5) * cam.shake; sy = (Math.random() - 0.5) * cam.shake; }
+    var c = { x: Math.round(cam.x + sx), y: Math.round(cam.y + sy) };
+    if (state === 'title' || state === 'intro') { c.x = Math.round((L.maze ? 30 : -520) + Math.sin(time * 0.1) * 40); c.y = L.maze ? -300 - Art.H * 0.6 : -Art.H * 0.66; }
+    Art.world(g, c, fx, time);
+    if (state === 'play' || state === 'pause') hud();
+    if (fx.fade > 0) { ctx.fillStyle = 'rgba(6,8,26,' + fx.fade + ')'; ctx.fillRect(0, 0, Art.W, Art.H); }
+    if (g.won && winT > 1.2) { ctx.fillStyle = 'rgba(255,236,200,' + Math.min(1, (winT - 1.2)) * 0.9 + ')'; ctx.fillRect(0, 0, Art.W, Art.H); }
+  }
+
+  function tick(now) {
+    requestAnimationFrame(tick);
+    var dt = Math.min(0.1, (now - last) / 1000 || 0); last = now; time += dt;
+    frameAvg += (dt - frameAvg) * 0.05;
+    if (state === 'play' && frameAvg > 0.024) { slowT += dt; if (slowT > 2 && quality > 0.5) { quality -= 0.15; slowT = 0; frameAvg = 1 / 60; resize(); } } else slowT = 0;
+    if (state === 'play') {
+      acc += dt; var n = 0;
+      while (acc >= Sim.DT && n < 5) { stepGame(); acc -= Sim.DT; n++; }
+      if (n === 5) acc = 0;
+    }
+    updateFx(dt);
+    render();
+  }
+
+  // ---------- 按鈕 ----------
+  function tap(id, fn) { $(id).addEventListener('click', function (e) { e.preventDefault(); Sfx.init(); fn(); }); }
+  tap('tStart', newRun); tap('tContinue', continueRun);
+  tap('introNext', nextIntro);
+  $('intro').addEventListener('click', function (e) { if (e.target.id !== 'introNext') nextIntro(); });
+  tap('btnPause', togglePause); tap('btnMute', toggleMute);
+  tap('pResume', togglePause); tap('pRetry', function () { togglePause(); killPlayer(); });
+  tap('pMute', toggleMute); tap('pQuit', function () { saveProgress(); setState('title'); refreshTitle(); Sfx.music(false); });
+  tap('eAgain', restart);
+  tap('eNextBtn', function () { setChapter(chIdx + 1); });
+  tap('tRecords', function () { renderRecords(); show('records', true); });
+  tap('recClose', function () { show('records', false); });
+  tap('ch1', function () { if (chIdx !== 0) setChapter(0); }); tap('ch2', function () { if (chIdx !== 1) setChapter(1); }); tap('ch3', function () { if (chIdx !== 2) setChapter(2); });
+  tap('btnFull', function () {
+    var el = document.documentElement;
+    try {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else if (el.requestFullscreen) el.requestFullscreen().then(function () { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(function () { }); }).catch(function () { });
+    } catch (e) { }
+  });
+
+  // 切到別的分頁、關掉頁面時也存一次
+  document.addEventListener('visibilitychange', function () { if (document.hidden && (state === 'play' || state === 'pause') && !g.won) saveProgress(); });
+  window.addEventListener('pagehide', function () { if ((state === 'play' || state === 'pause') && !g.won) saveProgress(); });
+
+  bindPad(); resize(); refreshTitle(); setState('title');
+  if (store.chapter > 0) setChapter(store.chapter);
+  cloudInit();
+  requestAnimationFrame(tick);
+
+  // 測試用
+  window.FLIP = {
+    get g() { return g; }, get L() { return L; }, get store() { return store; }, get cloud() { return cloud.state; }, win: function () { g.won = true; winT = 3; finish(); }, chapter: setChapter, state: function () { return state; },
+    warp: function (i) { g.cp = i; Sim.respawn(g); snapCam(); if (state !== 'play') beginPlay(); },
+    // 手動推進 n 格（自動測試用，不靠瀏覽器的畫面更新）
+    advance: function (n, inp) { if (inp) { keys.l = !!inp.l; keys.r = !!inp.r; keys.jump = !!inp.jump; } for (var i = 0; i < n; i++) { stepGame(); time += Sim.DT; updateFx(Sim.DT); } render(); },
+    quiet: function () { msgQ = []; msgCur = null; zoneCard = null; }
+  };
+})();

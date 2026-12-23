@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>翻身 FLIP</title>
+<meta name="claude:search" content="翻身 FLIP 是一款 2D 跑酷平台遊戲，目前有三章：第一章〈加班夜〉在台灣夜晚的屋頂上一路往右跑；第二章〈颱風夜〉是一張 7×5 格的地圖，路線在巷弄的天井、鷹架與招牌之間上下左右繞，還有逆風、陣風、上升氣流與滑翔；第三章〈玻璃帷幕〉是一棟 5×7 格的玻璃大樓，從大廳一路往上爬到 88 樓，要對付電扶梯、定時亮起的玻璃、一踩就碎的玻璃、旋轉雷射與掃描線。玩家操作戴著科技目鏡的上班族，在空中靠近發光的訊號點時再按一次跳躍就能借力翻身。每章有打卡點、珍珠奶茶與不標示的隱藏岔路，進度與紀錄會自動存檔；支援鍵盤與手機觸控。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&family=Noto+Sans+TC:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* 版面：畫布滿版，介面浮在上面；標題用直書大字 + 紅印章，其餘靠左下排列 */
+  --ink: #070a24;
+  --night: #141d52;
+  --cyan: #5ff2ff;
+  --seal: #d8362b;
+  --paper: #f3ead7;
+  --dim: #9aa6d4;
+  --display: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+  --body: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--ink); color: var(--paper); font-family: var(--body);
+  overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+body.portrait { justify-content: flex-start; }
+#stage { position: relative; flex: none; overflow: hidden; background: var(--ink); }
+#cv { display: block; width: 100%; height: 100%; }
+
+.screen { position: absolute; inset: 0; display: none; }
+.screen.show { display: flex; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; padding: 0; }
+button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+.btn {
+  display: block; min-width: 13em; padding: 0.7em 1.4em; text-align: left; font-weight: 700; font-size: 1.25em; letter-spacing: 0.08em;
+  background: var(--cyan); color: var(--ink); border-radius: 0.2em; clip-path: polygon(0 0, 100% 0, 100% 68%, 94% 100%, 0 100%);
+}
+.btn:active { transform: translateY(2px); }
+.screen > .btn { align-self: flex-start; }
+.btn.ghost { background: rgba(95, 242, 255, 0.12); color: var(--cyan); box-shadow: inset 0 0 0 2px rgba(95, 242, 255, 0.6); }
+
+/* 標題畫面 */
+#title { align-items: stretch; background: linear-gradient(90deg, rgba(7, 10, 36, 0.9) 0%, rgba(7, 10, 36, 0.62) 46%, rgba(7, 10, 36, 0.15) 100%); padding: 5% 6%; gap: 5%; }
+.t-mark { display: flex; align-items: flex-start; gap: 1.2em; }
+.t-mark h1 {
+  margin: 0; writing-mode: vertical-rl; font-family: var(--display); font-weight: 900; font-size: 12.5em; line-height: 1; letter-spacing: 0.04em;
+  color: #fff; text-shadow: 0 0 0.12em rgba(95, 242, 255, 0.75), 0.03em 0.03em 0 var(--cyan);
+}
+.seal {
+  margin-top: 1em; writing-mode: vertical-rl; font-family: var(--display); font-weight: 900; font-size: 1.7em; line-height: 1.25; letter-spacing: 0.2em;
+  background: var(--seal); color: var(--paper); padding: 0.7em 0.35em; border-radius: 0.12em;
+}
+.t-side { display: flex; flex-direction: column; justify-content: flex-end; gap: 0.9em; padding-bottom: 1%; min-width: 0; }
+.t-en { margin: 0; font-family: Consolas, Menlo, monospace; font-weight: 700; font-size: 1.5em; letter-spacing: 0.6em; color: var(--cyan); }
+.t-tag { text-wrap: balance; margin: 0 0 0.6em; font-family: var(--display); font-weight: 700; font-size: 2.3em; }
+.chsel { display: flex; gap: 0.6em; flex-wrap: wrap; margin: 0 0 1em; }
+.chip { font: inherit; font-size: 0.95em; padding: 0.45em 1em; border-radius: 999px; border: 0; cursor: pointer; background: rgba(95, 242, 255, 0.1); color: var(--cyan); box-shadow: inset 0 0 0 2px rgba(95, 242, 255, 0.5); }
+.chip.on { background: var(--cyan); color: var(--ink); font-weight: 700; box-shadow: none; }
+.menu { display: flex; flex-direction: column; gap: 0.7em; align-items: flex-start; }
+#tBest { margin: 0; color: var(--cyan); font-size: 1em; min-height: 1.3em; font-variant-numeric: tabular-nums; }
+.t-help { margin: 0; color: var(--dim); font-size: 1em; line-height: 1.5; }
+body.touch .t-help.kb { display: none; }
+body:not(.touch) .t-help.tc { display: none; }
+
+/* 開場故事 */
+#intro { flex-direction: column; justify-content: center; gap: 1.2em; background: rgba(7, 10, 36, 0.9); padding: 8% 12%; cursor: pointer; }
+#introHead { margin: 0; font-family: var(--display); font-weight: 900; font-size: 2.7em; color: #fff; text-wrap: balance; }
+#introBody { margin: 0; font-size: 1.55em; line-height: 1.9; white-space: pre-line; min-height: 5.8em; color: var(--paper); }
+.intro-foot { display: flex; align-items: center; gap: 1.4em; }
+#introDots { color: var(--dim); font-family: Consolas, Menlo, monospace; }
+
+/* 暫停 */
+#pause { flex-direction: column; justify-content: center; gap: 0.8em; background: rgba(7, 10, 36, 0.82); padding: 6% 10%; }
+#pause h2, #end h2 { margin: 0 0 0.4em; font-family: var(--display); font-weight: 900; font-size: 3.2em; color: #fff; }
+
+/* 通關 */
+#end { flex-direction: column; justify-content: center; gap: 1em; background: linear-gradient(180deg, rgba(40, 30, 70, 0.9), rgba(120, 60, 80, 0.88)); padding: 5% 9%; overflow: auto; }
+#end .story { margin: 0; font-size: 1.3em; line-height: 1.8; max-width: 34em; }
+.stats { display: flex; flex-wrap: wrap; gap: 0.8em 2.4em; margin: 0.4em 0; }
+.stats div { display: flex; flex-direction: column; gap: 0.2em; }
+.stats dt { color: #ffd9c0; font-size: 0.95em; }
+.stats dd { margin: 0; font-family: Consolas, Menlo, monospace; font-weight: 700; font-size: 2em; font-variant-numeric: tabular-nums; color: #fff; }
+#eRank { font-family: var(--display); }
+#eNew { color: var(--cyan); font-weight: 700; }
+.next { margin: 0; color: #ffd9c0; }
+
+/* 遊玩紀錄 */
+#records { z-index: 3; flex-direction: column; justify-content: flex-start; gap: 0.9em; background: rgba(7, 10, 36, 0.985); padding: 4% 7%; overflow: auto; touch-action: pan-y; }
+#records h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 2.6em; color: #fff; }
+#recBody { display: grid; grid-template-columns: repeat(auto-fit, minmax(19em, 1fr)); gap: 0.9em; }
+.rec-sum { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.6em 2.6em; }
+.rec-sum dt, .rec-grid dt { color: var(--dim); font-size: 0.9em; }
+.rec-sum dd, .rec-grid dd { margin: 0; font-family: Consolas, Menlo, monospace; font-weight: 700; font-variant-numeric: tabular-nums; color: #fff; }
+.rec-sum dd { font-size: 1.7em; }
+.rec-ch { background: rgba(95, 242, 255, 0.07); box-shadow: inset 0 0 0 1.5px rgba(95, 242, 255, 0.28); border-radius: 0.5em; padding: 0.9em 1.1em; }
+.rec-ch h3 { margin: 0 0 0.5em; font-family: var(--display); font-size: 1.35em; color: var(--cyan); }
+.rec-ch p { margin: 0.25em 0; line-height: 1.6; }
+.rec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(7em, 1fr)); gap: 0.6em 1em; margin: 0; }
+.rec-grid dd { font-size: 1.25em; }
+.rec-dim { color: var(--dim); }
+.rec-log { font-variant-numeric: tabular-nums; font-size: 0.95em; }
+#recSync { margin: 0; color: var(--dim); }
+body.portrait #records { padding: 8vw 6vw; }
+
+/* 右上角小按鈕 */
+#corner { position: absolute; top: 2.2%; right: 1.6%; display: flex; gap: 0.6em; z-index: 5; }
+.ico { width: 2.9em; height: 2.9em; border-radius: 50%; background: rgba(8, 10, 30, 0.6); display: grid; place-items: center; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.25); }
+.ico svg { width: 1.35em; height: 1.35em; fill: none; stroke: #e6ecfa; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+#btnMute.off svg .wave { display: none; }
+#btnMute:not(.off) svg .x { display: none; }
+body:not(.playing) #btnPause { display: none; }
+
+/* 觸控按鍵 */
+#touch { display: none; position: fixed; left: 0; right: 0; bottom: 0; height: 46vh; pointer-events: none; z-index: 6; }
+body.touch.playing #touch { display: block; }
+body.portrait #touch { height: 38vh; }
+#pad, #jump { position: absolute; pointer-events: auto; touch-action: none; }
+#pad {
+  left: max(3vw, env(safe-area-inset-left)); bottom: max(5vh, env(safe-area-inset-bottom)); width: min(40vw, 300px); height: min(30vh, 150px);
+  display: grid; grid-template-columns: 1fr 1fr; gap: 3%;
+}
+#pad span, #jump {
+  display: grid; place-items: center; border-radius: 22px; background: rgba(95, 242, 255, 0.1);
+  box-shadow: inset 0 0 0 2px rgba(95, 242, 255, 0.4); transition: background 0.05s;
+}
+#pad svg, #jump svg { width: 42%; height: 42%; fill: none; stroke: rgba(230, 250, 255, 0.85); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+#pad.L span:first-child, #pad.R span:last-child, #jump.on { background: rgba(95, 242, 255, 0.42); }
+#jump { right: max(4vw, env(safe-area-inset-right)); bottom: max(5vh, env(safe-area-inset-bottom)); width: min(34vh, 26vw, 170px); height: min(34vh, 26vw, 170px); border-radius: 50%; }
+body.portrait #pad { bottom: 12vh; height: 17vh; width: 46vw; }
+body.portrait #jump { bottom: 11vh; width: 34vw; height: 34vw; }
+
+#rotate { display: none; margin-top: 1.2em; color: var(--dim); font-size: 14px; text-align: center; padding: 0 16px; }
+body.portrait #rotate { display: block; }
+
+/* 直向手機：選單改成蓋滿整個螢幕、標題改橫書 */
+body.portrait .screen { position: fixed; z-index: 4; font-size: 3.7vw; overflow: auto; }
+body.portrait #title { flex-direction: column; justify-content: center; padding: 8vw; gap: 5vw; background: rgba(7, 10, 36, 0.9); }
+body.portrait .t-mark { align-items: center; }
+body.portrait .t-mark h1 { writing-mode: horizontal-tb; font-size: 6.4em; }
+body.portrait .seal { margin-top: 0; font-size: 1.3em; }
+body.portrait .t-side { justify-content: flex-start; }
+body.portrait #intro, body.portrait #pause, body.portrait #end { padding: 10vw 8vw; }
+
+@media (prefers-reduced-motion: reduce) { .btn:active { transform: none; } }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="cv"></canvas>
+
+  <div id="corner">
+    <button class="ico" id="btnPause" aria-label="暫停"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+    <button class="ico" id="btnMute" aria-label="聲音開關"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M17 9a4 4 0 0 1 0 6"/><path class="x" d="M17 9l4 6M21 9l-4 6"/></svg></button>
+    <button class="ico" id="btnFull" aria-label="全螢幕"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  </div>
+
+  <section class="screen show" id="title">
+    <div class="t-mark">
+      <h1>翻身</h1>
+      <div class="seal" id="tSeal">第一章　加班夜</div>
+    </div>
+    <div class="t-side">
+      <p class="t-en">FLIP</p>
+      <p class="t-tag">從社畜，到科技之巔。</p>
+      <div class="chsel"><button class="chip on" id="ch1">第一章　加班夜</button><button class="chip" id="ch2">第二章　颱風夜</button><button class="chip" id="ch3">第三章　玻璃帷幕</button></div>
+      <div class="menu">
+        <button class="btn" id="tContinue">繼續</button>
+        <button class="btn" id="tStart">開始</button>
+        <button class="btn ghost" id="tRecords">遊玩紀錄</button>
+      </div>
+      <p id="tBest"></p>
+      <p class="t-help kb">← → 移動　空白鍵跳躍（按越久跳越高）　R 回到打卡點　Esc 暫停</p>
+      <p class="t-help tc">左下滑動控制左右，右下按鈕跳躍（按越久跳越高）</p>
+      <p class="t-help">在空中靠近發光的訊號點、鎖定環變白時再按一次跳躍，就能借力翻身。</p>
+    </div>
+  </section>
+
+  <section class="screen" id="records">
+    <h2>遊玩紀錄</h2>
+    <div id="recBody"></div>
+    <p id="recSync"></p>
+    <button class="btn" id="recClose">回標題</button>
+  </section>
+
+  <section class="screen" id="intro">
+    <h2 id="introHead"></h2>
+    <p id="introBody"></p>
+    <div class="intro-foot"><button class="btn" id="introNext">下一步</button><span id="introDots"></span></div>
+  </section>
+
+  <section class="screen" id="pause">
+    <h2>暫停</h2>
+    <button class="btn" id="pResume">繼續跑</button>
+    <button class="btn ghost" id="pRetry">回到上一個打卡點</button>
+    <button class="btn ghost" id="pMute">聲音：開</button>
+    <button class="btn ghost" id="pQuit">存檔並回標題</button>
+  </section>
+
+  <section class="screen" id="end">
+    <h2 id="eHead">第一章〈加班夜〉完</h2>
+    <p class="story" id="eStory">05:58，報名完成。林哲宇把訊息傳了出去：「王經理，報告我不改了。我要去改變世界。」天亮了。</p>
+    <dl class="stats">
+      <div><dt>通關時間</dt><dd id="eTime">0:00</dd></div>
+      <div><dt>失誤</dt><dd id="eDeaths">0</dd></div>
+      <div><dt>珍珠奶茶</dt><dd id="eTeas">0</dd></div>
+      <div><dt>稱號</dt><dd id="eRank"></dd></div>
+    </dl>
+    <p id="eNew">刷新最佳紀錄</p>
+    <p class="next" id="eNext">第二章〈颱風夜〉已開放：打卡點更遠，機關更兇。</p>
+    <button class="btn" id="eNextBtn">前往下一章</button>
+    <button class="btn ghost" id="eAgain">再跑一次</button>
+  </section>
+</div>
+
+<div id="touch">
+  <div id="pad">
+    <span><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></span>
+    <span><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></span>
+  </div>
+  <div id="jump"><svg viewBox="0 0 24 24"><path d="M12 19V6M6 11l6-6 6 6"/></svg></div>
+</div>
+<p id="rotate">把手機轉成橫向，畫面會更大。</p>
+
+<script src="js/sim.js"></script>
+<script src="js/level1.js"></script>
+<script src="js/maze.js"></script>
+<script src="js/level2.js"></script>
+<script src="js/level3.js"></script>
+<script src="js/art.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
