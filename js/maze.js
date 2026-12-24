@@ -244,7 +244,7 @@
         if (h.at !== i) return;
         var n = 0; L.wps.forEach(function (w) { if (w.sec === sec) n++; });
         // h.back：岔路口不是這一格最後登記的落腳處時，往回數幾個；這種岔路拿完珍奶要回到岔路口本身
-        var br = { sec: sec, from: n - (h.back || 0), home: h.back != null, wps: [] }, henv = { sec: sec, zone: cell.zone, nz: env.nz, ledge: env.ledge, f: env.f, side: br.wps };
+        var br = { sec: sec, from: n - (h.back || 0), home: h.back != null, drop: !!h.drop, wps: [] }, henv = { sec: sec, zone: cell.zone, nz: env.nz, ledge: env.ledge, f: env.f, side: br.wps };
         // 隱藏房間的原點是打通的那個接點，x 正方向朝房間裡面
         var hx, hy, hm = false;
         if (h.r === cell.r) { hx = Math.max(h.c, cell.c) * CW; hy = top(cell.r) + DOOR; hm = h.c < cell.c; }
