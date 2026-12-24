@@ -137,12 +137,28 @@
     var o = { x: this.X(x) - w / 2, y: this.Y(y), w: w, orbit: rad, period: this.m * period, phase: this.m > 0 ? (phase || 0) : 0.5 - (phase || 0) };
     this.L.movers.push(o); return o;
   };
+  // 監視器：a0（度；0 朝右、90 朝下）固定，或在 a0～a1 之間來回掃；連續看到人 lock 秒就朝他開一槍，牆擋得住視線
+  R.cam = function (x, y, a0, a1, period, phase, o) {
+    o = o || {}; var m = this.m, rad = function (d) { d = d * Math.PI / 180; return m > 0 ? d : Math.PI - d; };
+    var c = { x: this.X(x), y: this.Y(y), a0: rad(a0), range: o.range || 460, fov: o.fov || 0.27, lock: o.lock || 0.5, cool: o.cool || 1.4, speed: o.speed || 520 };
+    if (a1 !== undefined && a1 !== null) { c.a1 = rad(a1); c.period = period; c.phase = phase || 0; }
+    this.L.cams.push(c); return c;
+  };
+  // 天車：平台從 (x, y) 開到 (x+tx, y+ty)，到終點就從起點重新出現（單向循環）
+  R.carrier = function (x, y, w, tx, ty, period, phase) {
+    var X = this.XR(x, w), Y = this.Y(y), o = { x: X, y: Y, w: w, bx: X + this.m * tx, by: Y + ty, period: period, phase: phase || 0, loop: true };
+    this.L.movers.push(o); return o;
+  };
+  // 刷卡機：借力之後，全像平台換成洋紅那一面，secs 秒後自動換回青色
+  R.pass = function (x, y, secs) { var o = this.node(x, y); o.set = 1; o.hold = secs; return o; };
+  // 彈力牆：碰到就被往 dir 那一側斜上方彈出去
+  R.pad = function (x, y, dir, vx, vy) { var o = { x: this.X(x), y: this.Y(y), r: 46, rw: 22, rh: 46, vx: this.m * dir * (vx || 560), vy: vy || -820, skin: 'pad' }; this.L.gates.push(o); return o; };
   R.tea = function (x, y) { this.L.teas.push({ x: this.X(x), y: this.Y(y) }); };
   R.secret = function (x, y) { this.L.teas.push({ x: this.X(x), y: this.Y(y), hidden: true, sec: this.env.sec, z: this.env.zone }); };
 
   // spec：{ cols, rows, zones, route: [{ c, r, fn, cp, zone, flip, msg }], hidden: [{ at: 路線上第幾格, c, r, fn }], ... }
   function build(spec) {
-    var L = { maze: true, solids: [], oneways: [], movers: [], crumbles: [], springs: [], nodes: [], hazards: [], teas: [], cps: [], trigs: [], secs: [], decos: [], wps: [], branches: [], winds: [], gates: [], ports: [], zones: spec.zones, cpMsg: {} };
+    var L = { maze: true, solids: [], oneways: [], movers: [], crumbles: [], springs: [], nodes: [], hazards: [], teas: [], cps: [], trigs: [], secs: [], decos: [], wps: [], branches: [], winds: [], gates: [], ports: [], cams: [], dirs: {}, zones: spec.zones, cpMsg: {} };
     var key, NC = spec.cols, NR = spec.rows, route = spec.route, i;
     for (key in spec.opt) L[key] = spec.opt[key];
     var open = {}, used = {};
@@ -168,14 +184,26 @@
     for (c = 0; c < NC; c++) for (r = 0; r <= NR; r++) {
       if (!used[c + ',' + (r - 1)] && !used[c + ',' + r]) continue;
       k = 'h' + c + ',' + r;
-      if (open[k]) { anchors[k] = { x: c * CW + CW / 2 - LAND, y: -r * CH, w: LAND * 2, h: 40, skin: 'mz', lip: true, z: open[k] }; L.solids.push(anchors[k]); }
+      if (open[k]) {
+        anchors[k] = { x: c * CW + CW / 2 - LAND, y: -r * CH, w: LAND * 2, h: 40, skin: 'mz', lip: true, z: open[k] }; L.solids.push(anchors[k]);
+        if (spec.hole) { // 樓板只在接點兩側各留一個洞，其他地方是實心的（不然往下走的格子可以從旁邊直接掉到下一層）
+          L.solids.push({ x: c * CW - WT / 2, y: -r * CH - WT / 2, w: CW / 2 - spec.hole + WT / 2, h: WT, skin: 'mz', z: open[k] });
+          L.solids.push({ x: c * CW + CW / 2 + spec.hole, y: -r * CH - WT / 2, w: CW / 2 - spec.hole + WT / 2, h: WT, skin: 'mz', z: open[k] });
+        }
+      }
       else L.solids.push({ x: c * CW - WT / 2, y: -r * CH - WT / 2, w: CW + WT, h: WT, skin: 'mz', z: zoneAt(c, r) });
     }
     // 地板積水（漏電）：掉到地上就出局
     for (key in used) {
       c = +key.split(',')[0]; r = +key.split(',')[1];
-      if (open['h' + c + ',' + r]) continue;
       var fx0 = c * CW + (open['v' + c + ',' + r] ? 0 : WT / 2), fx1 = (c + 1) * CW - (open['v' + (c + 1) + ',' + r] ? 0 : WT / 2);
+      if (open['h' + c + ',' + r]) { // 地板有往下的洞：有樓板的章節，洞以外的地方一樣不能踩
+        if (spec.hole) {
+          L.hazards.push({ kind: 'rect', x: fx0, y: -r * CH - WT / 2 - 22, w: c * CW + CW / 2 - spec.hole - fx0, h: 22, skin: spec.floor || 'flood' });
+          L.hazards.push({ kind: 'rect', x: c * CW + CW / 2 + spec.hole, y: -r * CH - WT / 2 - 22, w: fx1 - (c * CW + CW / 2 + spec.hole), h: 22, skin: spec.floor || 'flood' });
+        }
+        continue;
+      }
       L.hazards.push({ kind: 'rect', x: fx0, y: -r * CH - WT / 2 - 22, w: fx1 - fx0, h: 22, skin: spec.floor || 'flood' });
     }
     // 起點與終點的平台
@@ -205,6 +233,7 @@
       if (e.side === 'L') mir = false; else if (e.side === 'R') mir = true;
       else if (next && next.r === cell.r) mir = next.c < cell.c; else mir = !!cell.flip;
       if (!next && e.side !== 'R') mir = false;
+      L.dirs[cell.c + ',' + cell.r] = { 'in': e.side, out: !next ? 'R' : next.r === cell.r ? (next.c > cell.c ? 'R' : 'L') : (next.r > cell.r ? 'T' : 'B') };
       var z = spec.zones[cell.zone], env = { sec: sec, zone: cell.zone, nz: z.node || cell.zone, ledge: z.ledge, f: z.f };
       var room = new Room(L, e.x, e.y, mir, env);
       cell.fn(room);

@@ -44,7 +44,8 @@
       out.x = o.x + Math.sin(b) * o.len;
       out.y = o.y + Math.cos(b) * o.len;
     } else if (o.period) {
-      var s = o.slam ? slam(t, o.period, o.phase) : wave(t, o.period, o.phase);
+      // loop：天車那種單向循環的（從起點開到終點，再從起點重新出現）
+      var s = o.loop ? (((t / o.period + (o.phase || 0)) % 1) + 1) % 1 : o.slam ? slam(t, o.period, o.phase) : wave(t, o.period, o.phase);
       out.x = o.x + (o.bx - o.x) * s;
       out.y = o.y + (o.by - o.y) * s;
     } else { out.x = o.x; out.y = o.y; }
@@ -90,6 +91,7 @@
       case 'solids': case 'oneways': case 'crumbles': case 'springs': return [o.x, o.x + o.w];
       case 'movers': return o.orbit ? [o.x - o.orbit, o.x + o.orbit + o.w] : [Math.min(o.x, o.bx), Math.max(o.x, o.bx) + o.w];
       case 'gates': return [o.x - o.r - 30, o.x + o.r + 30];
+      case 'cams': return [o.x - o.range, o.x + o.range];
       case 'ports': return [Math.min(o.x, o.tx) - 60, Math.max(o.x, o.tx) + 60];
       case 'nodes':
         if (o.orbit) return [o.x - o.orbit - 50, o.x + o.orbit + 50];
@@ -116,7 +118,7 @@
     return [o.x, o.x];
   }
 
-  var KINDS = ['solids', 'oneways', 'movers', 'crumbles', 'springs', 'nodes', 'hazards', 'teas', 'cps', 'decos', 'winds', 'gates', 'ports'];
+  var KINDS = ['solids', 'oneways', 'movers', 'crumbles', 'springs', 'nodes', 'hazards', 'teas', 'cps', 'decos', 'winds', 'gates', 'ports', 'cams'];
 
   function indexLevel(L) {
     var grid = {};
@@ -133,6 +135,10 @@
       }
     });
     L.grid = grid;
+    // 監視器：先記下視線範圍內有哪些牆（擋視線用）
+    L.cams.forEach(function (c) {
+      if (!c._sol) c._sol = L.solids.filter(function (s) { return s.x < c.x + c.range && s.x + s.w > c.x - c.range && s.y < c.y + c.range && s.y + s.h > c.y - c.range; });
+    });
     L.trigs = (L.trigs || []).slice().sort(function (a, b) { return a.x - b.x; });
     return L;
   }
@@ -156,6 +162,8 @@
   function newGame(L) {
     var g = {
       level: L, t: 0, frame: 0, cp: 0, sec: 0, deaths: 0, won: false, teaCount: 0, nextTrig: 0,
+      flipLeft: 0, flipHold: 0, // 限時通行證：還剩幾秒就換回青色（0 = 不限時）
+      camSince: new Float64Array(L.cams.length), camLast: new Float64Array(L.cams.length), camCool: new Float64Array(L.cams.length), shots: [], // 監視器：從什麼時候開始連續看到人、上次看到、冷卻到什麼時候；飛行中的子彈
       flip: 0, // 全像平台現在是哪一面：0 青色、1 洋紅（借力到切換招牌才會換；打卡和重來都回到青色）
       nodeReady: new Float64Array(L.nodes.length),
       crumT: new Float64Array(L.crumbles.length),
@@ -163,7 +171,7 @@
       ev: [],
       p: null
     };
-    g.crumT.fill(-1e9);
+    g.crumT.fill(-1e9); g.camLast.fill(-1e9);
     g.p = spawnPlayer(L.cps[0]);
     return g;
   }
@@ -178,7 +186,8 @@
     g.p.pj = keep;
     g.nodeReady.fill(0);
     g.crumT.fill(-1e9);
-    g.flip = 0;
+    g.flip = 0; g.flipLeft = 0;
+    g.camSince.fill(0); g.camLast.fill(-1e9); g.camCool.fill(0); g.shots.length = 0;
     g.sec = g.level.maze ? Math.min(g.cp, g.level.secs.length - 1) : findSec(g.level, g.p.x, g.sec);
   }
 
@@ -203,6 +212,35 @@
 
   var _a = { x: 0, y: 0 }, _b = { x: 0, y: 0 }, _shots = [];
 
+  // 監視器現在朝哪個方向（弧度）：有 a1 的來回擺，沒有的固定
+  function camAngle(c, t) { return c.a1 !== undefined ? c.a0 + (c.a1 - c.a0) * wave(t, c.period, c.phase) : c.a0; }
+  // 從監視器到 (x, y) 的視線有沒有被牆擋住
+  function clearLine(c, x, y) {
+    var list = c._sol, dx = x - c.x, dy = y - c.y;
+    for (var i = 0; i < list.length; i++) {
+      var s = list[i], t0 = 0, t1 = 1, a, b, lo, hi;
+      if (Math.abs(dx) < 1e-6) { if (c.x <= s.x || c.x >= s.x + s.w) continue; }
+      else { a = (s.x - c.x) / dx; b = (s.x + s.w - c.x) / dx; lo = Math.min(a, b); hi = Math.max(a, b); if (lo > t0) t0 = lo; if (hi < t1) t1 = hi; if (t0 >= t1) continue; }
+      if (Math.abs(dy) < 1e-6) { if (c.y <= s.y || c.y >= s.y + s.h) continue; }
+      else { a = (s.y - c.y) / dy; b = (s.y + s.h - c.y) / dy; lo = Math.min(a, b); hi = Math.max(a, b); if (lo > t0) t0 = lo; if (hi < t1) t1 = hi; if (t0 >= t1) continue; }
+      return false;
+    }
+    return true;
+  }
+  // 視線往 ang 方向最遠看得到多遠（畫視野用）
+  function camReach(c, ang) {
+    var list = c._sol, dx = Math.cos(ang) * c.range, dy = Math.sin(ang) * c.range, best = 1;
+    for (var i = 0; i < list.length; i++) {
+      var s = list[i], t0 = 0, t1 = best, a, b, lo, hi;
+      if (Math.abs(dx) < 1e-6) { if (c.x <= s.x || c.x >= s.x + s.w) continue; }
+      else { a = (s.x - c.x) / dx; b = (s.x + s.w - c.x) / dx; lo = Math.min(a, b); hi = Math.max(a, b); if (lo > t0) t0 = lo; if (hi < t1) t1 = hi; if (t0 >= t1) continue; }
+      if (Math.abs(dy) < 1e-6) { if (c.y <= s.y || c.y >= s.y + s.h) continue; }
+      else { a = (s.y - c.y) / dy; b = (s.y + s.h - c.y) / dy; lo = Math.min(a, b); hi = Math.max(a, b); if (lo > t0) t0 = lo; if (hi < t1) t1 = hi; if (t0 >= t1) continue; }
+      best = t0;
+    }
+    return best * c.range;
+  }
+
   function kill(g) {
     if (g.p.dead) return;
     g.p.dead = true; g.deaths++;
@@ -220,6 +258,7 @@
     if (p.dead || g.won) { g.t += DT; g.frame++; return; }
     var t0 = g.t, t1 = g.t + DT;
     var hw = P.w / 2;
+    if (g.flipLeft > 0) { g.flipLeft -= DT; if (g.flipLeft <= 0) { g.flipLeft = 0; g.flip = 0; g.ev.push('flip', 0); } } // 通行證到期
 
     var pressed = inp.jump && !p.pj; p.pj = !!inp.jump;
     if (pressed) p.buf = P.buffer; else if (p.buf > 0) p.buf -= DT;
@@ -258,7 +297,10 @@
           if (nd.type === 'boost') { p.vx = nd.vx; p.vy = nd.vy; p.cut = false; g.nodeReady[best] = t0 + P.cdBoost; }
           else { p.vy = -P.nodeV; p.cut = true; g.nodeReady[best] = t0 + (nd.type === 'once' ? P.cdOnce : P.cdNode); }
           p.buf = 0; p.coy = 0;
-          if (nd.set !== undefined && g.flip !== nd.set) { g.flip = nd.set; g.ev.push('flip', nd.set); } // 切換招牌：借力之後全像平台換到它那一面
+          if (nd.set !== undefined) { // 切換招牌：借力之後全像平台換到它那一面；有 hold 的是限時的（刷卡機）
+            if (g.flip !== nd.set) { g.flip = nd.set; g.ev.push('flip', nd.set); }
+            g.flipLeft = g.flipHold = nd.hold || 0;
+          }
           g.ev.push('node', best);
         }
       }
@@ -290,6 +332,7 @@
       var rm = L.movers[p.ride];
       posOf(rm, t0, _a); posOf(rm, t1, _b);
       cdx = _b.x - _a.x; cdy = _b.y - _a.y;
+      if (rm.loop && Math.abs(cdx) + Math.abs(cdy) > 40) { cdx = 0; cdy = 0; } // 天車開到終點、從起點重新出現：人不會跟著被帶回去
     }
 
     // X 軸
@@ -350,6 +393,7 @@
       if (list) for (k = 0; k < list.length; k++) {
         i = list[k]; o = L.movers[i];
         posOf(o, t0, _a); posOf(o, t1, _b);
+        if (o.loop && Math.abs(_b.x - _a.x) + Math.abs(_b.y - _a.y) > 40) continue; // 天車從終點跳回起點的那一格：不算掃過去，不會把人接走
         if (p.x + hw > _b.x && p.x - hw < _b.x + o.w && prevFeet <= _a.y + 0.5 && p.y >= _b.y) { p.y = _b.y; p.vy = 0; p.ground = true; p.ride = i; }
       }
       list = cell.springs;
@@ -399,6 +443,38 @@
       }
     });
 
+    // 監視器：連續看到人 lock 秒就朝他開一槍；牆擋得住視線，離開視線就重新計時
+    if (L.cams.length && !p.dead) {
+      var ccx = p.x, ccy = p.y - P.h / 2, cdone = [];
+      cellsFor(L, p.x, function (cell) {
+        var list = cell.cams; if (!list) return;
+        for (var k = 0; k < list.length; k++) {
+          var ci = list[k]; if (cdone.indexOf(ci) >= 0) continue; cdone.push(ci);
+          var c = L.cams[ci], ddx = ccx - c.x, ddy = ccy - c.y, dist = Math.hypot(ddx, ddy);
+          if (dist > c.range || dist < 1) continue;
+          var da = Math.atan2(ddy, ddx) - camAngle(c, t1); da = Math.atan2(Math.sin(da), Math.cos(da));
+          if (Math.abs(da) > c.fov || !clearLine(c, ccx, ccy)) continue;
+          if (g.camLast[ci] < t0 - DT * 1.5) { g.camSince[ci] = t0; g.ev.push('spot', ci); }
+          g.camLast[ci] = t1;
+          if (t1 - g.camSince[ci] >= c.lock && t1 >= g.camCool[ci]) {
+            g.shots.push({ x: c.x + ddx / dist * 26, y: c.y + ddy / dist * 26, vx: ddx / dist * c.speed, vy: ddy / dist * c.speed, life: (c.range + 260) / c.speed });
+            g.camCool[ci] = t1 + c.cool; g.camSince[ci] = t1; g.ev.push('shot', ci);
+          }
+        }
+      });
+    }
+    // 子彈：直線飛，撞到牆就沒了
+    for (var si = g.shots.length - 1; si >= 0; si--) {
+      var sh = g.shots[si], gone = false; sh.x += sh.vx * DT; sh.y += sh.vy * DT; sh.life -= DT;
+      if (sh.life <= 0) gone = true;
+      else {
+        var sgc = L.grid[Math.floor(sh.x / COL)], sgl = sgc && sgc.solids;
+        if (sgl) for (var sk = 0; sk < sgl.length; sk++) { var ss = L.solids[sgl[sk]]; if (sh.x > ss.x && sh.x < ss.x + ss.w && sh.y > ss.y && sh.y < ss.y + ss.h) { gone = true; break; } }
+      }
+      if (!gone && !p.dead && sh.x > hx0 - 6 - pad && sh.x < hx1 + 6 + pad && sh.y > hy0 - 6 - pad && sh.y < hy1 + 6 + pad) { kill(g); gone = true; }
+      if (gone) g.shots.splice(si, 1);
+    }
+
     // 加速環：穿過去就被彈出去（不用按鍵）；傳送口：鑽進去從另一頭出來，速度不變
     if (p.gcd > 0) p.gcd -= DT;
     if (p.pcd > 0) p.pcd -= DT;
@@ -408,7 +484,7 @@
         var list = cell.gates, k, o;
         if (list && p.gcd <= 0) for (k = 0; k < list.length; k++) {
           o = L.gates[list[k]];
-          if (Math.abs(o.x - pcx) < o.r && Math.abs(o.y - pcy) < o.r) { p.vx = o.vx; p.vy = o.vy; p.cut = false; p.ground = false; p.ride = -1; p.gcd = 0.3; g.ev.push('gate', list[k]); break; }
+          if (Math.abs(o.x - pcx) < (o.rw || o.r) && Math.abs(o.y - pcy) < (o.rh || o.r)) { p.vx = o.vx; p.vy = o.vy; p.cut = false; p.ground = false; p.ride = -1; p.gcd = 0.3; g.ev.push('gate', list[k]); break; }
         }
         list = cell.ports;
         if (list && p.pcd <= 0) for (k = 0; k < list.length; k++) {
@@ -432,7 +508,7 @@
         list = cell.cps;
         if (list && p.ground) for (k = 0; k < list.length; k++) {
           i = list[k]; o = L.cps[i];
-          if (i > g.cp && Math.abs(o.x - p.x) < (o.r || 60) && Math.abs(o.y - p.y) < 3) { g.cp = i; g.flip = 0; g.ev.push('cp', i); }
+          if (i > g.cp && Math.abs(o.x - p.x) < (o.r || 60) && Math.abs(o.y - p.y) < 3) { g.cp = i; g.flip = 0; g.flipLeft = 0; g.ev.push('cp', i); }
         }
       });
       while (g.nextTrig < L.trigs.length && p.x >= L.trigs[g.nextTrig].x) { g.ev.push('msg', L.trigs[g.nextTrig].id); g.nextTrig++; }
@@ -446,6 +522,6 @@
     DT: DT, COL: COL, P: P,
     indexLevel: indexLevel, sliceLevel: sliceLevel, newGame: newGame, respawn: respawn, step: step,
     posOf: posOf, beamAngle: beamAngle, timedOn: timedOn, timedUntilOn: timedUntilOn, shotList: shotList,
-    crumbleSolid: crumbleSolid, crumbleIdle: crumbleIdle, wave: wave, slam: slam, findSec: findSec
+    crumbleSolid: crumbleSolid, crumbleIdle: crumbleIdle, wave: wave, slam: slam, findSec: findSec, camAngle: camAngle, camReach: camReach
   };
 });

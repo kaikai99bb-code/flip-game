@@ -9,7 +9,8 @@
     { name: '第一章　加班夜', short: '加班夜', level: Level1, clock: [23 * 60 + 47, 371] },
     { name: '第二章　颱風夜', short: '颱風夜', level: Level2, clock: [19 * 60 + 40, 258] },
     { name: '第三章　玻璃帷幕', short: '玻璃帷幕', level: Level3, clock: [1 * 60 + 10, 228] },
-    { name: '第四章　發表會', short: '發表會', level: Level4, clock: [8 * 60 + 12, 48] }
+    { name: '第四章　發表會', short: '發表會', level: Level4, clock: [8 * 60 + 12, 48] },
+    { name: '第五章　量產前夜', short: '量產前夜', level: Level5, clock: [2 * 60 + 40, 200] }
   ];
   var chIdx = 0;
   CHS[0].L = Sim.indexLevel(Level1.build());
@@ -80,6 +81,11 @@
     c4expo: [['ai', '展場的全像平台分青色和洋紅兩面，只有「現在這一面」是實體。'], ['ai', '借力到菱形的切換招牌，就會換成它的顏色。漩渦是傳送口，鑽進去會從虛線另一頭出來。']],
     c4led: [['boss', '保全！後台有人，把他攔下來！'], ['ai', 'LED 牆在測試升降。外框一閃就是要砸下來了，等它收回去再過。']],
     c4stage: [['mom', '我在看直播，怎麼還沒看到你？'], ['ai', '主舞台就在前面。全場的機關都開著，一樣一樣來。']],
+    c5go: [['ai', '目標：六點前把光罩送到最上面的產線入口。門禁被改成全區警戒，從廠務管廊繞進去。'], ['ai', '監視器看到你，半秒後就會朝你開一槍。黃色是在找人，變紅就是瞄準了：不要停下來，或是躲到機台後面。']],
+    c5litho: [['vc', '產線的時段是我談下來的，合約寫得清清楚楚。門禁是巨塔的人動的手腳。'], ['ai', '黃光區。在刷卡機上借力一下，洋紅色的平台會變成實體、青色的光柵會關掉，只有幾秒。平台上那條白線是剩下的時間。']],
+    c5amhs: [['mom', '這麼晚還在工廠？記得吃點東西。'], ['ai', '天車只往一個方向開，開到終點就不見了。別搭過頭。']],
+    c5etch: [['boss', '林哲宇，你以為拿著一片光罩就贏了？'], ['ai', '蝕刻區。電漿柱是定時噴的，等它停。綠色的彈力牆一碰就會把你彈出去，按住方向就好。']],
+    c5ship: [['ai', '出貨區。全廠的機關都擠在這一段，產線入口在最上面。'], ['vc', '我在入口等你。五點五十八分以前。']],
     low: [['ai', '頭上有漏電線。輕點一下跳躍只會小跳，按久一點才會跳高。']],
     wheel: [['ai', '轉輪會繞著軸心轉。看準它轉開的空檔再過。']],
     lanes: [['ai', '火球分上下兩層。看清楚哪一層有空檔，隨時換層。']],
@@ -110,12 +116,18 @@
     ['林哲宇的工作證在門口被刷掉了。', '「名單上沒有你。」\n方董只回了一行：「董事會我來開。發表會那邊，你自己上台。」'],
     ['卸貨碼頭的鐵捲門還開著。', '從後台繞進去：燈光桁架、展場攤位、LED 牆的背面。\n主舞台在正中央。']
   ];
+  var INTRO5 = [
+    ['三個月後。02:40，新竹。', '發表會之後，靈犀的訂單排到了明年。\n要讓它跑在每個人的手機裡，得有自己的晶片：靈犀一號。'],
+    ['產線只剩今晚這一個時段。', '方董談下來了，合約白紙黑字。\n但是晶圓廠的保全系統，半夜被人改成了全區警戒。'],
+    ['光罩在林哲宇的背包裡。', '六點前沒送到產線入口，時段就會被巨塔買走。\n廠務管廊的門沒有鎖。']
+  ];
   var INTRO = INTRO1;
-  CHS[0].intro = INTRO1; CHS[1].intro = INTRO2; CHS[2].intro = INTRO3; CHS[3].intro = INTRO4;
+  CHS[0].intro = INTRO1; CHS[1].intro = INTRO2; CHS[2].intro = INTRO3; CHS[3].intro = INTRO4; CHS[4].intro = INTRO5;
   CHS[0].end = ['第一章〈加班夜〉完', '05:58，報名完成。林哲宇把訊息傳了出去：「王經理，報告我不改了。我要去改變世界。」天亮了。', '第二章〈颱風夜〉已開放：在巷弄裡上下左右繞，還要跟颱風的風打交道。'];
   CHS[1].end = ['第二章〈颱風夜〉完', '23:58，頂樓酒吧。林哲宇把濕透的背包放上桌，原型機亮了。方董看了十分鐘，只說一句：「明天把合約帶來。」', '第三章〈玻璃帷幕〉已開放：潛進一棟玻璃帷幕大樓一路往上爬，雷射、電扶梯、碎玻璃都是新的。'];
   CHS[2].end = ['第三章〈玻璃帷幕〉完', '04:58，88 樓機房。存取紀錄一筆一筆跳出來：帳號是王經理的，時間是林哲宇離職那一晚。靈犀把備份傳給方董，只附了一句話：「明天九點，董事會見。」', '第四章〈發表會〉已開放：加速環、傳送口、會換面的全像平台，還有砸下來的 LED 牆。'];
-  CHS[3].end = ['第四章〈發表會〉完', '09:00，主舞台。王經理的簡報才翻到第二頁，大螢幕就被切走了：存取紀錄、帳號、時間，一筆一筆打在三千人面前。台下很安靜。林哲宇拿起麥克風：「大家好，這才是靈犀。」', '四個章節到這裡告一段落。每一章都還有藏在岔路盡頭的稀有晶片。'];
+  CHS[3].end = ['第四章〈發表會〉完', '09:00，主舞台。王經理的簡報才翻到第二頁，大螢幕就被切走了：存取紀錄、帳號、時間，一筆一筆打在三千人面前。台下很安靜。林哲宇拿起麥克風：「大家好，這才是靈犀。」', '第五章〈量產前夜〉已開放：會開槍的監視器、只往一個方向開的天車、限時的刷卡機，還有彈力牆。'];
+  CHS[4].end = ['第五章〈量產前夜〉完', '05:58，產線入口。方董接過光罩，機台的燈一盞一盞亮起來。第一批晶圓編號 LOT 001，上面刻著兩個字：靈犀。', '五個章節到這裡告一段落，最終章還在做。每一章都還有藏在岔路盡頭的稀有晶片。'];
 
   // ---------- 存檔與遊玩紀錄 ----------
   // 全部紀錄放在同一份資料裡：每一章的進行中進度、最佳成績、累計數字，加上最近的通關紀錄。
@@ -333,7 +345,7 @@
   function setState(s) {
     state = s;
     show('title', s === 'title'); if (s !== 'title') { show('records', false); show('picker', false); } show('intro', s === 'intro'); show('pause', s === 'pause'); show('end', s === 'end');
-    document.body.classList.toggle('playing', s === 'play');
+    document.body.classList.toggle('playing', s === 'play'); document.body.classList.remove('sizing');
   }
 
   // ---------- 流程 ----------
@@ -408,10 +420,20 @@
     else if (state === 'pause') { setState('play'); Sfx.music(true); acc = 0; }
   }
   // 觸控按鍵的大小：小／中／大，記在這台裝置上
-  var BTN_SIZES = [['小', 0.82], ['中', 1], ['大', 1.22]], btnSize = 1;
-  try { var bs0 = parseInt(localStorage.getItem('flip.btn'), 10); if (bs0 >= 0 && bs0 < 3) btnSize = bs0; } catch (e) { }
-  function applyBtnSize() { document.documentElement.style.setProperty('--tb', BTN_SIZES[btnSize][1]); $('pSize').textContent = '按鍵大小：' + BTN_SIZES[btnSize][0]; }
-  function cycleBtnSize() { btnSize = (btnSize + 1) % 3; try { localStorage.setItem('flip.btn', String(btnSize)); } catch (e) { } applyBtnSize(); }
+  // 手機按鍵大小：左右鍵和跳躍鍵各一條滑桿（70%～220%），拉的時候按鍵會直接顯示在畫面上
+  var btnPct = { p: 120, j: 100 };
+  try { var bs0 = JSON.parse(localStorage.getItem('flip.btn2') || 'null'); if (bs0 && bs0.p >= 70 && bs0.p <= 220 && bs0.j >= 70 && bs0.j <= 220) btnPct = { p: +bs0.p, j: +bs0.j }; } catch (e) { }
+  function applyBtnSize() {
+    document.documentElement.style.setProperty('--tp', btnPct.p / 100); document.documentElement.style.setProperty('--tj', btnPct.j / 100);
+    $('pPad').value = btnPct.p; $('pJump').value = btnPct.j; $('pPadV').textContent = btnPct.p + '%'; $('pJumpV').textContent = btnPct.j + '%';
+  }
+  function bindBtnSize(id, key) {
+    $(id).addEventListener('input', function () {
+      btnPct[key] = Math.max(70, Math.min(220, parseInt(this.value, 10) || 100)); document.body.classList.add('sizing');
+      try { localStorage.setItem('flip.btn2', JSON.stringify(btnPct)); } catch (e) { }
+      applyBtnSize();
+    });
+  }
   function toggleMute() {
     Sfx.mute(!Sfx.muted);
     $('btnMute').classList.toggle('off', Sfx.muted); $('pMute').textContent = Sfx.muted ? '聲音：關' : '聲音：開';
@@ -564,6 +586,8 @@
         fx.ghosts.length = 0; a.sx = 0.7; a.sy = 1.3; fx.trail = 0.5;
       }
       else if (e === 'flip') { ++i; fx.flipT = 1; Sfx.play('flip'); }
+      else if (e === 'spot') { ++i; Sfx.play('spot'); } // 監視器看到人了
+      else if (e === 'shot') { var ci = ev[++i], co = L.cams[ci]; Sfx.play('shot'); ring(co.x, co.y, 10, 70, '#ff8a3c', 0.25); sparks(co.x, co.y, 6, '#ffd24a', 420, 0.2); }
       else if (e === 'spring') { var k = ev[++i]; fx.springSq[k] = 1; Sfx.play('spring'); a.sx = 0.8; a.sy = 1.25; dust(p.x, p.y, 4, 0); flip(1, 0.7); }
       else if (e === 'crumble') { ++i; Sfx.play('crumble'); }
       else if (e === 'die') onDie();
@@ -652,7 +676,10 @@
       if (Math.abs(p.vx) > 30) cam.look += (p.face * Math.min(120, W * 0.09) - cam.look) * 0.03;
       cam.x += ((p.x - W * 0.5 + cam.look) - cam.x) * 0.1;
       var vl = Art.clamp(p.vy * 0.16, -90, 130);
-      cam.ty += ((p.y - H * 0.56 + vl) - cam.ty) * 0.08;
+      // 往下走的格子：鏡頭往下偏，先看到下面有什麼
+      var dcell = L.dirs && L.dirs[Math.floor(p.x / 1500) + ',' + Math.floor((1 - p.y) / 900)];
+      fx.camBias = (fx.camBias || 0.56) + (((dcell && (dcell.out === 'B' || dcell['in'] === 'T')) ? 0.36 : 0.56) - (fx.camBias || 0.56)) * 0.04;
+      cam.ty += ((p.y - H * fx.camBias + vl) - cam.ty) * 0.08;
       if (p.y - cam.ty < H * 0.22) cam.ty = p.y - H * 0.22; if (p.y - cam.ty > H * 0.8) cam.ty = p.y - H * 0.8;
       clampCam();
       cam.y += (cam.ty - cam.y) * 0.16;
@@ -822,7 +849,7 @@
   $('intro').addEventListener('click', function (e) { if (e.target.id !== 'introNext') nextIntro(); });
   tap('btnPause', togglePause); tap('btnMute', toggleMute);
   tap('pResume', togglePause); tap('pRetry', function () { togglePause(); killPlayer(); });
-  tap('pSize', cycleBtnSize); applyBtnSize();
+  bindBtnSize('pPad', 'p'); bindBtnSize('pJump', 'j'); applyBtnSize();
   tap('pMute', toggleMute); tap('pQuit', function () { saveProgress(); if (testMode) { setTest(false); g = Sim.newGame(L); fx = newFx(); snapCam(); } setState('title'); refreshTitle(); Sfx.music(false); });
   tap('tTest', openPicker); tap('pkClose', function () { show('picker', false); });
   tap('pPrev', function () { stepTest(-1); }); tap('pNext', function () { stepTest(1); });
@@ -832,7 +859,7 @@
   tap('eNextBtn', function () { setChapter(chIdx + 1); });
   tap('tRecords', function () { renderRecords(); show('records', true); });
   tap('recClose', function () { show('records', false); });
-  tap('ch1', function () { if (chIdx !== 0) setChapter(0); }); tap('ch2', function () { if (chIdx !== 1) setChapter(1); }); tap('ch3', function () { if (chIdx !== 2) setChapter(2); }); tap('ch4', function () { if (chIdx !== 3) setChapter(3); });
+  tap('ch1', function () { if (chIdx !== 0) setChapter(0); }); tap('ch2', function () { if (chIdx !== 1) setChapter(1); }); tap('ch3', function () { if (chIdx !== 2) setChapter(2); }); tap('ch4', function () { if (chIdx !== 3) setChapter(3); }); tap('ch5', function () { if (chIdx !== 4) setChapter(4); });
   tap('btnFull', function () {
     var el = document.documentElement;
     try {

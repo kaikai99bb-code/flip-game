@@ -126,19 +126,31 @@ body.portrait #picker { padding: 8vw 6vw; z-index: 5; }
 #btnMute.off svg .wave { display: none; }
 #btnMute:not(.off) svg .x { display: none; }
 body:not(.playing) #btnPause { display: none; }
-body:not(.touch) #pSize { display: none; }
+body:not(.touch) #pSizeBox { display: none; }
+@media (max-height: 520px) { /* 橫向的手機：暫停選單排成橫的，滑桿放最上面，下面留給按鍵預覽 */
+  #pause { flex-direction: row; flex-wrap: wrap; align-content: flex-start; justify-content: flex-start; align-items: center; gap: 0.5em 0.6em; padding: 3vh 7vw; font-size: 0.86em; }
+  #pause h2 { display: none; }
+  #pSizeBox { flex: 1 1 100%; order: -1; padding: 0.3em 1em; gap: 0.1em; }
+  #pause .p-test { display: contents; }
+}
+#pSizeBox { display: flex; flex-direction: column; gap: 0.5em; padding: 0.7em 1em; border-radius: 12px; box-shadow: inset 0 0 0 2px rgba(95, 242, 255, 0.3); }
+.pslide { display: flex; align-items: center; gap: 0.8em; color: #dff8ff; font-size: 0.95em; }
+.pslide span { flex: 0 0 6.2em; }
+.pslide b { flex: 0 0 3.2em; text-align: right; font-family: var(--mono, monospace); color: var(--cyan); }
+.pslide input { flex: 1; min-width: 6em; height: 2.4em; accent-color: #5ff2ff; touch-action: pan-x; }
 
 /* 觸控按鍵：看得到的按鍵比較小，實際感應範圍往外多留一圈；大小可以在暫停選單調整 */
-#touch { --bs: calc(min(12.5vw, 20vh, 80px) * var(--tb, 1)); display: none; position: fixed; left: 0; right: 0; bottom: 0; height: 46vh; pointer-events: none; z-index: 6; }
-body.touch.playing #touch { display: block; }
-body.portrait #touch { --bs: calc(min(18vw, 76px) * var(--tb, 1)); height: 38vh; }
+#touch { --bs: min(12.5vw, 20vh, 80px); --ps: calc(var(--bs) * var(--tp, 1.2)); --js: calc(var(--bs) * var(--tj, 1)); display: none; position: fixed; left: 0; right: 0; bottom: 0; height: 46vh; pointer-events: none; z-index: 6; }
+body.touch.playing #touch, body.touch.sizing #touch { display: block; }
+body.sizing #pad, body.sizing #jump { pointer-events: none; opacity: 0.9; }
+body.portrait #touch { --bs: min(18vw, 76px); height: 38vh; }
 #touch, #touch * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; -webkit-user-drag: none; }
 #pad, #jump { position: absolute; pointer-events: auto; touch-action: none; }
-#pad::before, #jump::before { content: ""; position: absolute; inset: calc(var(--bs) * -0.3); }
-#jump::before { border-radius: 50%; }
+#pad::before, #jump::before { content: ""; position: absolute; inset: calc(var(--ps) * -0.25); }
+#jump::before { border-radius: 50%; inset: calc(var(--js) * -0.25); }
 #pad {
-  left: max(4vw, env(safe-area-inset-left)); bottom: max(6vh, env(safe-area-inset-bottom)); width: calc(var(--bs) * 2.12); height: var(--bs);
-  display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--bs) * 0.12);
+  left: max(4vw, env(safe-area-inset-left)); bottom: max(6vh, env(safe-area-inset-bottom)); width: calc(var(--ps) * 2.12); height: var(--ps);
+  display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--ps) * 0.12);
 }
 #pad span, #jump {
   display: grid; place-items: center; border-radius: 18px; background: rgba(95, 242, 255, 0.08);
@@ -147,7 +159,7 @@ body.portrait #touch { --bs: calc(min(18vw, 76px) * var(--tb, 1)); height: 38vh;
 #pad span, #pad svg, #jump svg { pointer-events: none; }
 #pad svg, #jump svg { width: 42%; height: 42%; fill: none; stroke: rgba(230, 250, 255, 0.8); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 #pad.L span:first-child, #pad.R span:last-child, #jump.on { background: rgba(95, 242, 255, 0.42); }
-#jump { right: max(5vw, env(safe-area-inset-right)); bottom: max(6vh, env(safe-area-inset-bottom)); width: calc(var(--bs) * 1.18); height: calc(var(--bs) * 1.18); border-radius: 50%; }
+#jump { right: max(5vw, env(safe-area-inset-right)); bottom: max(6vh, env(safe-area-inset-bottom)); width: calc(var(--js) * 1.18); height: calc(var(--js) * 1.18); border-radius: 50%; }
 body.portrait #pad { bottom: 13vh; }
 body.portrait #jump { bottom: 12vh; }
 
@@ -184,7 +196,7 @@ body.portrait #intro, body.portrait #pause, body.portrait #end { padding: 10vw 8
     <div class="t-side">
       <p class="t-en">FLIP</p>
       <p class="t-tag">從社畜，到科技之巔。</p>
-      <div class="chsel"><button class="chip on" id="ch1">第一章　加班夜</button><button class="chip" id="ch2">第二章　颱風夜</button><button class="chip" id="ch3">第三章　玻璃帷幕</button><button class="chip" id="ch4">第四章　發表會</button></div>
+      <div class="chsel"><button class="chip on" id="ch1">第一章　加班夜</button><button class="chip" id="ch2">第二章　颱風夜</button><button class="chip" id="ch3">第三章　玻璃帷幕</button><button class="chip" id="ch4">第四章　發表會</button><button class="chip" id="ch5">第五章　量產前夜</button></div>
       <div class="menu">
         <button class="btn" id="tContinue">繼續</button>
         <button class="btn" id="tStart">開始</button>
@@ -195,7 +207,7 @@ body.portrait #intro, body.portrait #pause, body.portrait #end { padding: 10vw 8
       <p class="t-help kb">← → 移動　空白鍵跳躍（按越久跳越高）　R 回到打卡點　Esc 暫停</p>
       <p class="t-help tc">左下滑動控制左右，右下按鈕跳躍（按越久跳越高）</p>
       <p class="t-help">在空中靠近發光的訊號點、鎖定環變白時再按一次跳躍，就能借力翻身。</p>
-      <p class="t-help" id="tVer" style="opacity:0.55">第八版・四個章節（2026-12-24）</p>
+      <p class="t-help" id="tVer" style="opacity:0.55">第九版・五個章節（2026-12-24）</p>
     </div>
   </section>
 
@@ -225,7 +237,10 @@ body.portrait #intro, body.portrait #pause, body.portrait #end { padding: 10vw 8
     <button class="btn" id="pResume">繼續跑</button>
     <button class="btn ghost" id="pRetry">回到上一個打卡點</button>
     <button class="btn ghost" id="pMute">聲音：開</button>
-    <button class="btn ghost" id="pSize">按鍵大小：中</button>
+    <div id="pSizeBox">
+      <label class="pslide"><span>左右鍵大小</span><input type="range" id="pPad" min="70" max="220" step="5" value="120"><b id="pPadV">120%</b></label>
+      <label class="pslide"><span>跳躍鍵大小</span><input type="range" id="pJump" min="70" max="220" step="5" value="100"><b id="pJumpV">100%</b></label>
+    </div>
     <div class="p-test" id="pTest"><button class="btn ghost" id="pPrev">上一段</button><button class="btn ghost" id="pNext">下一段</button><button class="btn ghost" id="pPick">回存檔點選單</button></div>
     <button class="btn ghost" id="pQuit">存檔並回標題</button>
   </section>
@@ -261,6 +276,7 @@ body.portrait #intro, body.portrait #pause, body.portrait #end { padding: 10vw 8
 <script src="js/level2.js"></script>
 <script src="js/level3.js"></script>
 <script src="js/level4.js"></script>
+<script src="js/level5.js"></script>
 <script src="js/art.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/main.js"></script>

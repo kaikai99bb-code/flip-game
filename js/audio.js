@@ -54,6 +54,8 @@ var Sfx = (function () {
       case 'boost': combo++; tone(sfxBus, t, 180, 0.3, 'sawtooth', 0.12, 900); noise(sfxBus, t, 0.25, 0.1, 1800, 0.8); break;
       case 'gate': combo++; tone(sfxBus, t, 240, 0.26, 'sawtooth', 0.1, 1200); tone(sfxBus, t, 480, 0.2, 'triangle', 0.1, 1500); noise(sfxBus, t, 0.2, 0.08, 2400, 0.8); break;
       case 'port': tone(sfxBus, t, 1200, 0.22, 'sine', 0.14, 300); tone(sfxBus, t + 0.09, 300, 0.25, 'sine', 0.14, 1300); break;
+      case 'spot': tone(sfxBus, t, 1320, 0.07, 'square', 0.05, 1320); tone(sfxBus, t + 0.09, 1320, 0.07, 'square', 0.05, 1320); break;
+      case 'shot': tone(sfxBus, t, 900, 0.14, 'sawtooth', 0.1, 160); noise(sfxBus, t, 0.1, 0.09, 3200, 0.7); break;
       case 'flip': tone(sfxBus, t, 520, 0.1, 'square', 0.06, 780); tone(sfxBus, t + 0.07, 780, 0.16, 'square', 0.06, 1040); break;
       case 'spring': tone(sfxBus, t, 140, 0.28, 'sine', 0.3, 520); tone(sfxBus, t, 280, 0.2, 'triangle', 0.1, 900); break;
       case 'crumble': noise(sfxBus, t, 0.3, 0.14, 700, 0.6); break;
