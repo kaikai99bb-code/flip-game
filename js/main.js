@@ -8,7 +8,8 @@
   var CHS = [
     { name: '第一章　加班夜', short: '加班夜', level: Level1, clock: [23 * 60 + 47, 371] },
     { name: '第二章　颱風夜', short: '颱風夜', level: Level2, clock: [19 * 60 + 40, 258] },
-    { name: '第三章　玻璃帷幕', short: '玻璃帷幕', level: Level3, clock: [1 * 60 + 10, 228] }
+    { name: '第三章　玻璃帷幕', short: '玻璃帷幕', level: Level3, clock: [1 * 60 + 10, 228] },
+    { name: '第四章　發表會', short: '發表會', level: Level4, clock: [8 * 60 + 12, 48] }
   ];
   var chIdx = 0;
   CHS[0].L = Sim.indexLevel(Level1.build());
@@ -22,7 +23,7 @@
   var keys = { l: false, r: false, jump: false }, touch = { l: false, r: false, jump: false };
   var msgQ = [], msgCur = null, zoneCard = null, zonesSeen = {};
   var lastSec = -1;
-  var quality = 1, slowT = 0, frameAvg = 1 / 60;   // 裝置跑不動時自動降低解析度
+  var quality = 1, slowT = 0, frameAvg = 1 / 60, wantResize = false;   // 裝置跑不動時自動降低解析度
   // 試玩模式：從存檔點選單直接跳到某一段，不寫存檔也不算紀錄。公開網址要在網址後面加 ?test 才看得到選單。
   var testOK = /[?&#]test\b/.test(location.search + location.hash) || !/github\.io$/.test(location.hostname);
   var testMode = false;
@@ -34,7 +35,7 @@
   function comboCol() { return COMBO[Math.min(fx.combo, COMBO.length - 1)]; }
 
   function newFx() {
-    return { parts: [], back: [], springSq: {}, anim: { face: 1, sx: 1, sy: 1, phase: 0, rot: 0, tuck: 0, spinT: -1, spinDur: 0.46, spinTurns: 1 }, ghosts: [], baseY: null, lanyard: null, flash: 0, flashCol: null, fade: 0, trail: 0, progShown: null, nodePop: {}, combo: 0, glitch: 0, clock: '' };
+    return { parts: [], back: [], springSq: {}, anim: { face: 1, sx: 1, sy: 1, phase: 0, rot: 0, tuck: 0, spinT: -1, spinDur: 0.46, spinTurns: 1 }, ghosts: [], baseY: null, lanyard: null, flash: 0, flashCol: null, fade: 0, trail: 0, progShown: null, nodePop: {}, gatePop: {}, portPop: {}, flipT: 0, combo: 0, glitch: 0, clock: '' };
   }
 
   // ---------- 劇情文字 ----------
@@ -74,6 +75,11 @@
     c3server: [['mom', '這麼晚還沒睡？不要太累，身體比較重要。']],
     c3wall: [['vc', '董事會明早九點。拿得出證據，我就挺你到底。'], ['ai', '外面風很大。玻璃一踩就碎，不要停。']],
     c3final: [['ai', '最後三層。88 樓機房的燈還亮著。']],
+    c4go: [['ai', '目標：主舞台，九點前。工作證被停用了，從卸貨碼頭繞進去。'], ['ai', '發綠光的環會把你彈出去，前面那串小點是大概會飛的路。不用按跳，穿過去就好。']],
+    c4truss: [['vc', '董事會開始了。王經理人不在這裡，他在你那邊的後台。'], ['ai', '燈光桁架。紅色的光束一樣碰不得，等它掃開再走。']],
+    c4expo: [['ai', '展場的全像平台分青色和洋紅兩面，只有「現在這一面」是實體。'], ['ai', '借力到菱形的切換招牌，就會換成它的顏色。漩渦是傳送口，鑽進去會從虛線另一頭出來。']],
+    c4led: [['boss', '保全！後台有人，把他攔下來！'], ['ai', 'LED 牆在測試升降。外框一閃就是要砸下來了，等它收回去再過。']],
+    c4stage: [['mom', '我在看直播，怎麼還沒看到你？'], ['ai', '主舞台就在前面。全場的機關都開著，一樣一樣來。']],
     low: [['ai', '頭上有漏電線。輕點一下跳躍只會小跳，按久一點才會跳高。']],
     wheel: [['ai', '轉輪會繞著軸心轉。看準它轉開的空檔再過。']],
     lanes: [['ai', '火球分上下兩層。看清楚哪一層有空檔，隨時換層。']],
@@ -99,11 +105,17 @@
     ['一模一樣的介面，一模一樣的錯字。', '那是林哲宇離職前留在公司伺服器裡的原始碼。\n誰動過它，紀錄只有一份，在總部 88 樓的機房。'],
     ['門禁卡早就被停用了。', '保全雷射全開，電梯鎖住。\n剩下的路只有一條：從一樓大廳，一層一層爬上去。']
   ];
+  var INTRO4 = [
+    ['同一天早上。08:12，南港展覽館。', '巨塔科技的發表會九點開始。\n王經理要在三千人面前，發表那款「自行研發」的 AI 助理。'],
+    ['林哲宇的工作證在門口被刷掉了。', '「名單上沒有你。」\n方董只回了一行：「董事會我來開。發表會那邊，你自己上台。」'],
+    ['卸貨碼頭的鐵捲門還開著。', '從後台繞進去：燈光桁架、展場攤位、LED 牆的背面。\n主舞台在正中央。']
+  ];
   var INTRO = INTRO1;
-  CHS[0].intro = INTRO1; CHS[1].intro = INTRO2; CHS[2].intro = INTRO3;
+  CHS[0].intro = INTRO1; CHS[1].intro = INTRO2; CHS[2].intro = INTRO3; CHS[3].intro = INTRO4;
   CHS[0].end = ['第一章〈加班夜〉完', '05:58，報名完成。林哲宇把訊息傳了出去：「王經理，報告我不改了。我要去改變世界。」天亮了。', '第二章〈颱風夜〉已開放：在巷弄裡上下左右繞，還要跟颱風的風打交道。'];
   CHS[1].end = ['第二章〈颱風夜〉完', '23:58，頂樓酒吧。林哲宇把濕透的背包放上桌，原型機亮了。方董看了十分鐘，只說一句：「明天把合約帶來。」', '第三章〈玻璃帷幕〉已開放：潛進一棟玻璃帷幕大樓一路往上爬，雷射、電扶梯、碎玻璃都是新的。'];
-  CHS[2].end = ['第三章〈玻璃帷幕〉完', '04:58，88 樓機房。存取紀錄一筆一筆跳出來：帳號是王經理的，時間是林哲宇離職那一晚。靈犀把備份傳給方董，只附了一句話：「明天九點，董事會見。」', '第四章製作中：發表會當天，兩家公司站上同一個舞台。'];
+  CHS[2].end = ['第三章〈玻璃帷幕〉完', '04:58，88 樓機房。存取紀錄一筆一筆跳出來：帳號是王經理的，時間是林哲宇離職那一晚。靈犀把備份傳給方董，只附了一句話：「明天九點，董事會見。」', '第四章〈發表會〉已開放：加速環、傳送口、會換面的全像平台，還有砸下來的 LED 牆。'];
+  CHS[3].end = ['第四章〈發表會〉完', '09:00，主舞台。王經理的簡報才翻到第二頁，大螢幕就被切走了：存取紀錄、帳號、時間，一筆一筆打在三千人面前。台下很安靜。林哲宇拿起麥克風：「大家好，這才是靈犀。」', '四個章節到這裡告一段落。每一章都還有藏在岔路盡頭的稀有晶片。'];
 
   // ---------- 存檔與遊玩紀錄 ----------
   // 全部紀錄放在同一份資料裡：每一章的進行中進度、最佳成績、累計數字，加上最近的通關紀錄。
@@ -308,6 +320,12 @@
     window.addEventListener('pointerdown', function (e) { if (e.pointerType === 'touch') document.body.classList.add('touch'); }, true);
     if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
     document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    // 手機上連點、長按按鍵時，瀏覽器會想選取、放大或跳出選單：全部擋掉
+    var stop = function (e) { if (e.cancelable) e.preventDefault(); };
+    ['touchstart', 'touchmove', 'touchend'].forEach(function (t) { $('touch').addEventListener(t, stop, { passive: false }); $('cv').addEventListener(t, stop, { passive: false }); });
+    document.addEventListener('selectstart', stop);
+    document.addEventListener('dblclick', stop);
+    document.addEventListener('dragstart', stop);
     document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
   }
 
@@ -389,6 +407,11 @@
     if (state === 'play') { setState('pause'); Sfx.music(false); }
     else if (state === 'pause') { setState('play'); Sfx.music(true); acc = 0; }
   }
+  // 觸控按鍵的大小：小／中／大，記在這台裝置上
+  var BTN_SIZES = [['小', 0.82], ['中', 1], ['大', 1.22]], btnSize = 1;
+  try { var bs0 = parseInt(localStorage.getItem('flip.btn'), 10); if (bs0 >= 0 && bs0 < 3) btnSize = bs0; } catch (e) { }
+  function applyBtnSize() { document.documentElement.style.setProperty('--tb', BTN_SIZES[btnSize][1]); $('pSize').textContent = '按鍵大小：' + BTN_SIZES[btnSize][0]; }
+  function cycleBtnSize() { btnSize = (btnSize + 1) % 3; try { localStorage.setItem('flip.btn', String(btnSize)); } catch (e) { } applyBtnSize(); }
   function toggleMute() {
     Sfx.mute(!Sfx.muted);
     $('btnMute').classList.toggle('off', Sfx.muted); $('pMute').textContent = Sfx.muted ? '聲音：關' : '聲音：開';
@@ -497,7 +520,7 @@
 
   function onDie() {
     var p = g.p;
-    Sfx.play('die'); cam.shake = 14; fx.flash = 0.45; fx.flashCol = null; deadT = 0; fx.combo = 0; if (!calm) fx.glitch = 0.3; hitStop = 0.05;
+    Sfx.play('die'); cam.shake = 14; fx.flash = 0.4; fx.flashCol = '255,60,130'; deadT = 0; fx.combo = 0; if (!calm) fx.glitch = 0.3; hitStop = 0.05;
     sparks(p.x, p.y - 26, 14, '#ff5a7a', 620, 0.3);
     burst(p.x, p.y - 26, 26, '#5ff2ff', 420, 0.7, 7, true); burst(p.x, p.y - 26, 12, '#ffffff', 300, 0.5, 5, true);
     spawn(fx.parts, { kind: 'ring', x: p.x, y: p.y - 26, vx: 0, vy: 0, g: 0, life: 0.45, max: 0.45, r: 8, grow: 90, col: '#5ff2ff' });
@@ -519,7 +542,7 @@
       }
       else if (e === 'node') {
         var ni = ev[++i], n = L.nodes[ni]; Sim.posOf(n, g.t, _np);
-        var col = Art.COL[n.type];
+        var col = n.set !== undefined ? Art.TOGC[n.set] : Art.COL[n.type];
         Sfx.play(n.type === 'boost' ? 'boost' : 'node');
         fx.combo++; fx.nodePop[ni] = 1;
         var cc = comboCol(), cb = Math.min(fx.combo, 6);
@@ -527,9 +550,20 @@
         burst(_np.x, _np.y, n.type === 'once' ? 16 : 9, col, 300, 0.5, 6, true);
         sparks(_np.x, _np.y, 7 + cb * 2, fx.combo >= 3 ? cc : col, 560 + cb * 40, 0.26);
         hitStop = n.type === 'boost' ? 0.07 : 0.04; cam.punch = Math.min(0.06, 0.026 + cb * 0.005);
-        a.sx = 0.84; a.sy = 1.18; fx.trail = n.type === 'boost' ? 0.7 : 0.45; fx.flash = Math.max(fx.flash, 0.1); if (fx.flash <= 0.1) fx.flashCol = null;
+        a.sx = 0.84; a.sy = 1.18; fx.trail = n.type === 'boost' ? 0.7 : 0.45;
         if (n.type === 'boost') flip(2, 0.6); else flip(1, 0.46);
       }
+      else if (e === 'gate') { // 加速環
+        var gi = ev[++i], go = L.gates[gi]; fx.gatePop[gi] = 1; Sfx.play('gate');
+        ring(go.x, go.y, 16, 120, '#c8ff5a', 0.4); sparks(go.x, go.y, 12, '#c8ff5a', 620, 0.3);
+        a.sx = 0.8; a.sy = 1.22; fx.trail = 0.7; hitStop = 0.05; cam.punch = 0.04; flip(1, 0.5);
+      }
+      else if (e === 'port') { // 傳送口
+        var qi = ev[++i], po = L.ports[qi], pc = ['#b98cff', '#ffd24a', '#5ff2ff'][qi % 3]; fx.portPop[qi] = 1; Sfx.play('port');
+        ring(po.x, po.y, 34, 8, pc, 0.3); ring(po.tx, po.ty, 12, 110, pc, 0.4); burst(po.tx, po.ty, 12, pc, 320, 0.5, 6, true);
+        fx.ghosts.length = 0; a.sx = 0.7; a.sy = 1.3; fx.trail = 0.5;
+      }
+      else if (e === 'flip') { ++i; fx.flipT = 1; Sfx.play('flip'); }
       else if (e === 'spring') { var k = ev[++i]; fx.springSq[k] = 1; Sfx.play('spring'); a.sx = 0.8; a.sy = 1.25; dust(p.x, p.y, 4, 0); flip(1, 0.7); }
       else if (e === 'crumble') { ++i; Sfx.play('crumble'); }
       else if (e === 'die') onDie();
@@ -667,6 +701,9 @@
     if (fx.flash > 0) fx.flash = Math.max(0, fx.flash - dt * 3);
     if (fx.glitch > 0) fx.glitch = Math.max(0, fx.glitch - dt);
     if (cam.punch > 0) cam.punch = Math.max(0, cam.punch - dt * 0.3);
+    for (var gp in fx.gatePop) { fx.gatePop[gp] -= dt * 4; if (fx.gatePop[gp] <= 0) delete fx.gatePop[gp]; }
+    for (var pp2 in fx.portPop) { fx.portPop[pp2] -= dt * 3.5; if (fx.portPop[pp2] <= 0) delete fx.portPop[pp2]; }
+    if (fx.flipT > 0) fx.flipT = Math.max(0, fx.flipT - dt * 4);
     for (var np in fx.nodePop) { fx.nodePop[np] -= dt * 4.5; if (fx.nodePop[np] <= 0) delete fx.nodePop[np]; }
     // 訊息佇列
     if (state === 'play') {
@@ -734,6 +771,7 @@
 
   function render() {
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     var sx = 0, sy = 0;
     if (cam.shake > 0) { sx = (Math.random() - 0.5) * cam.shake; sy = (Math.random() - 0.5) * cam.shake; }
     var c = { x: Math.round(cam.x + sx), y: Math.round(cam.y + sy) };
@@ -747,7 +785,7 @@
     if (fx.glitch > 0) { // 出局的瞬間畫面錯位
       var ga = fx.glitch / 0.3;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      for (var gk = 0; gk < 7; gk++) { var gy = Math.random() * cv.height, gh = 5 + Math.random() * cv.height * 0.07, gx = (Math.random() - 0.5) * 70 * ga * scale; ctx.drawImage(cv, 0, gy, cv.width, gh, gx, gy, cv.width, gh); }
+      if (!document.body.classList.contains('touch')) for (var gk = 0; gk < 7; gk++) { var gy = Math.random() * cv.height, gh = 5 + Math.random() * cv.height * 0.07, gx = (Math.random() - 0.5) * 70 * ga * scale; ctx.drawImage(cv, 0, gy, cv.width, gh, gx, gy, cv.width, gh); }
       ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = 'rgba(255,40,120,' + 0.1 * ga + ')'; ctx.fillRect(0, Math.random() * cv.height, cv.width, cv.height * 0.12);
       ctx.fillStyle = 'rgba(40,230,255,' + 0.08 * ga + ')'; ctx.fillRect(0, Math.random() * cv.height, cv.width, cv.height * 0.08);
@@ -763,7 +801,8 @@
     requestAnimationFrame(tick);
     var dt = Math.min(0.1, (now - last) / 1000 || 0); last = now; time += dt;
     frameAvg += (dt - frameAvg) * 0.05;
-    if (state === 'play' && frameAvg > 0.024) { slowT += dt; if (slowT > 2 && quality > 0.5) { quality -= 0.15; slowT = 0; frameAvg = 1 / 60; resize(); } } else slowT = 0;
+    if (state === 'play' && frameAvg > 0.024) { slowT += dt; if (slowT > 2 && quality > 0.5) { quality -= 0.15; slowT = 0; frameAvg = 1 / 60; wantResize = true; } } else slowT = 0;
+    if (wantResize && (fx.fade >= 0.99 || state !== 'play')) { wantResize = false; resize(); }
     if (state === 'play' && !frozen) {
       if (hitStop > 0) hitStop -= dt;
       else {
@@ -783,6 +822,7 @@
   $('intro').addEventListener('click', function (e) { if (e.target.id !== 'introNext') nextIntro(); });
   tap('btnPause', togglePause); tap('btnMute', toggleMute);
   tap('pResume', togglePause); tap('pRetry', function () { togglePause(); killPlayer(); });
+  tap('pSize', cycleBtnSize); applyBtnSize();
   tap('pMute', toggleMute); tap('pQuit', function () { saveProgress(); if (testMode) { setTest(false); g = Sim.newGame(L); fx = newFx(); snapCam(); } setState('title'); refreshTitle(); Sfx.music(false); });
   tap('tTest', openPicker); tap('pkClose', function () { show('picker', false); });
   tap('pPrev', function () { stepTest(-1); }); tap('pNext', function () { stepTest(1); });
@@ -792,7 +832,7 @@
   tap('eNextBtn', function () { setChapter(chIdx + 1); });
   tap('tRecords', function () { renderRecords(); show('records', true); });
   tap('recClose', function () { show('records', false); });
-  tap('ch1', function () { if (chIdx !== 0) setChapter(0); }); tap('ch2', function () { if (chIdx !== 1) setChapter(1); }); tap('ch3', function () { if (chIdx !== 2) setChapter(2); });
+  tap('ch1', function () { if (chIdx !== 0) setChapter(0); }); tap('ch2', function () { if (chIdx !== 1) setChapter(1); }); tap('ch3', function () { if (chIdx !== 2) setChapter(2); }); tap('ch4', function () { if (chIdx !== 3) setChapter(3); });
   tap('btnFull', function () {
     var el = document.documentElement;
     try {

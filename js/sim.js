@@ -27,6 +27,12 @@
     return 0.5 - 0.5 * Math.cos(2 * Math.PI * (t / period + (phase || 0)));
   }
 
+  // 沖壓的節奏：很快砸下去、停一下、慢慢收回去、再等一下
+  function slam(t, period, phase) {
+    var u = t / period + (phase || 0); u -= Math.floor(u);
+    return u < 0.1 ? u / 0.1 : u < 0.3 ? 1 : u < 0.75 ? 1 - (u - 0.3) / 0.45 : 0;
+  }
+
   // 會沿路徑來回移動的物件位置（平台、無人機、風扇共用）
   function posOf(o, t, out) {
     if (o.orbit) {
@@ -38,7 +44,7 @@
       out.x = o.x + Math.sin(b) * o.len;
       out.y = o.y + Math.cos(b) * o.len;
     } else if (o.period) {
-      var s = wave(t, o.period, o.phase);
+      var s = o.slam ? slam(t, o.period, o.phase) : wave(t, o.period, o.phase);
       out.x = o.x + (o.bx - o.x) * s;
       out.y = o.y + (o.by - o.y) * s;
     } else { out.x = o.x; out.y = o.y; }
@@ -82,7 +88,9 @@
     var a, b;
     switch (kind) {
       case 'solids': case 'oneways': case 'crumbles': case 'springs': return [o.x, o.x + o.w];
-      case 'movers': return [Math.min(o.x, o.bx), Math.max(o.x, o.bx) + o.w];
+      case 'movers': return o.orbit ? [o.x - o.orbit, o.x + o.orbit + o.w] : [Math.min(o.x, o.bx), Math.max(o.x, o.bx) + o.w];
+      case 'gates': return [o.x - o.r - 30, o.x + o.r + 30];
+      case 'ports': return [Math.min(o.x, o.tx) - 60, Math.max(o.x, o.tx) + 60];
       case 'nodes':
         if (o.orbit) return [o.x - o.orbit - 50, o.x + o.orbit + 50];
         if (o.swing) return [o.x - o.len - 50, o.x + o.len + 50];
@@ -108,7 +116,7 @@
     return [o.x, o.x];
   }
 
-  var KINDS = ['solids', 'oneways', 'movers', 'crumbles', 'springs', 'nodes', 'hazards', 'teas', 'cps', 'decos', 'winds'];
+  var KINDS = ['solids', 'oneways', 'movers', 'crumbles', 'springs', 'nodes', 'hazards', 'teas', 'cps', 'decos', 'winds', 'gates', 'ports'];
 
   function indexLevel(L) {
     var grid = {};
@@ -148,6 +156,7 @@
   function newGame(L) {
     var g = {
       level: L, t: 0, frame: 0, cp: 0, sec: 0, deaths: 0, won: false, teaCount: 0, nextTrig: 0,
+      flip: 0, // 全像平台現在是哪一面：0 青色、1 洋紅（借力到切換招牌才會換；打卡和重來都回到青色）
       nodeReady: new Float64Array(L.nodes.length),
       crumT: new Float64Array(L.crumbles.length),
       teaGot: new Uint8Array(L.teas.length),
@@ -160,7 +169,7 @@
   }
 
   function spawnPlayer(cp) {
-    return { x: cp.x, y: cp.y, vx: 0, vy: 0, ground: false, coy: 0, buf: 0, pj: false, cut: false, face: 1, dead: false, ride: -1, air: 0, conv: 0 };
+    return { x: cp.x, y: cp.y, vx: 0, vy: 0, ground: false, coy: 0, buf: 0, pj: false, cut: false, face: 1, dead: false, ride: -1, air: 0, conv: 0, gcd: 0, pcd: 0 };
   }
 
   function respawn(g) {
@@ -169,6 +178,7 @@
     g.p.pj = keep;
     g.nodeReady.fill(0);
     g.crumT.fill(-1e9);
+    g.flip = 0;
     g.sec = g.level.maze ? Math.min(g.cp, g.level.secs.length - 1) : findSec(g.level, g.p.x, g.sec);
   }
 
@@ -248,6 +258,7 @@
           if (nd.type === 'boost') { p.vx = nd.vx; p.vy = nd.vy; p.cut = false; g.nodeReady[best] = t0 + P.cdBoost; }
           else { p.vy = -P.nodeV; p.cut = true; g.nodeReady[best] = t0 + (nd.type === 'once' ? P.cdOnce : P.cdNode); }
           p.buf = 0; p.coy = 0;
+          if (nd.set !== undefined && g.flip !== nd.set) { g.flip = nd.set; g.ev.push('flip', nd.set); } // 切換招牌：借力之後全像平台換到它那一面
           g.ev.push('node', best);
         }
       }
@@ -323,6 +334,7 @@
       if (list) for (k = 0; k < list.length; k++) {
         o = L.oneways[list[k]];
         if (o.on && !timedOn(o, t1)) continue; // 定時亮起的平台：暗的時候踩不到
+        if (o.tog !== undefined && o.tog !== g.flip) continue; // 全像平台：不是現在這一面就踩不到
         if (p.x + hw > o.x && p.x - hw < o.x + o.w && prevFeet <= o.y + 0.01 && p.y >= o.y) { p.y = o.y; p.vy = 0; p.ground = true; }
       }
       list = cell.crumbles;
@@ -361,6 +373,7 @@
         var h = L.hazards[list[k]];
         if (h.kind === 'rect') {
           if (!timedOn(h, t1)) continue;
+          if (h.tog !== undefined && h.tog !== g.flip) continue; // 跟著全像平台換面的光柵
           var rx = h.x, ry = h.y;
           if (h.period) { posOf(h, t1, _a); rx = _a.x; ry = _a.y; } // 會來回移動的掃描線
           if (hx1 > rx - pad && hx0 < rx + h.w + pad && hy1 > ry - pad && hy0 < ry + h.h + pad) { kill(g); return; }
@@ -386,6 +399,25 @@
       }
     });
 
+    // 加速環：穿過去就被彈出去（不用按鍵）；傳送口：鑽進去從另一頭出來，速度不變
+    if (p.gcd > 0) p.gcd -= DT;
+    if (p.pcd > 0) p.pcd -= DT;
+    if (!p.dead && (L.gates.length || L.ports.length)) {
+      var pcx = p.x, pcy = p.y - P.h / 2;
+      cellsFor(L, p.x, function (cell) {
+        var list = cell.gates, k, o;
+        if (list && p.gcd <= 0) for (k = 0; k < list.length; k++) {
+          o = L.gates[list[k]];
+          if (Math.abs(o.x - pcx) < o.r && Math.abs(o.y - pcy) < o.r) { p.vx = o.vx; p.vy = o.vy; p.cut = false; p.ground = false; p.ride = -1; p.gcd = 0.3; g.ev.push('gate', list[k]); break; }
+        }
+        list = cell.ports;
+        if (list && p.pcd <= 0) for (k = 0; k < list.length; k++) {
+          o = L.ports[list[k]];
+          if (Math.abs(o.x - pcx) < o.r && Math.abs(o.y - pcy) < o.r + 8) { p.x += o.tx - o.x; p.y += o.ty - o.y; p.ground = false; p.ride = -1; p.pcd = 0.5; g.ev.push('port', list[k]); break; }
+        }
+      });
+    }
+
     // 掉出畫面
     g.sec = L.maze ? Math.min(g.cp, L.secs.length - 1) : findSec(L, p.x, g.sec);
     if (!p.dead && p.y - P.h > L.secs[g.sec].killY) kill(g);
@@ -400,7 +432,7 @@
         list = cell.cps;
         if (list && p.ground) for (k = 0; k < list.length; k++) {
           i = list[k]; o = L.cps[i];
-          if (i > g.cp && Math.abs(o.x - p.x) < (o.r || 60) && Math.abs(o.y - p.y) < 3) { g.cp = i; g.ev.push('cp', i); }
+          if (i > g.cp && Math.abs(o.x - p.x) < (o.r || 60) && Math.abs(o.y - p.y) < 3) { g.cp = i; g.flip = 0; g.ev.push('cp', i); }
         }
       });
       while (g.nextTrig < L.trigs.length && p.x >= L.trigs[g.nextTrig].x) { g.ev.push('msg', L.trigs[g.nextTrig].id); g.nextTrig++; }
@@ -414,6 +446,6 @@
     DT: DT, COL: COL, P: P,
     indexLevel: indexLevel, sliceLevel: sliceLevel, newGame: newGame, respawn: respawn, step: step,
     posOf: posOf, beamAngle: beamAngle, timedOn: timedOn, timedUntilOn: timedUntilOn, shotList: shotList,
-    crumbleSolid: crumbleSolid, crumbleIdle: crumbleIdle, wave: wave, findSec: findSec
+    crumbleSolid: crumbleSolid, crumbleIdle: crumbleIdle, wave: wave, slam: slam, findSec: findSec
   };
 });

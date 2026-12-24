@@ -116,12 +116,33 @@
   R.shards = function (x, y, span, speed, gap, phase) { this.drops(x, y, span, speed, gap, phase); this.L.hazards[this.L.hazards.length - 1].skin = 'shard'; };
   // 磁浮區：在裡面跳得又高又遠
   R.lowg = function (x, y, w, h) { this.L.winds.push({ x: this.XR(x, w), y: this.Y(y), w: w, h: h, vx: 0, ay: -1500, vmax: -1e9, lowg: true }); };
+  // ---- 第四章的機關 ----
+  // 切換招牌：借力之後，全像平台換到 side 那一面（0 青色、1 洋紅）
+  R.sw = function (x, y, side) { var o = this.node(x, y); o.set = side ? 1 : 0; return o; };
+  // 全像平台：分青色（0）和洋紅（1）兩面，不是現在這一面的踩不到
+  R.tog = function (x, y, w, side, wp) { var o = { x: this.XR(x, w), y: this.Y(y), w: w, skin: 'tog', tog: side ? 1 : 0 }; this.L.oneways.push(o); return wp ? this.wp(o) : o; };
+  // 跟著換面的光柵：是現在這一面的時候才會傷人
+  R.togbar = function (x, y, w, h, side) { this.L.hazards.push({ kind: 'rect', x: this.XR(x, w), y: this.Y(y), w: w, h: h, tog: side ? 1 : 0, skin: 'togbar' }); };
+  // 加速環：穿過去就被往 (vx, vy) 彈出去
+  R.ring = function (x, y, vx, vy, rad) { var o = { x: this.X(x), y: this.Y(y), r: rad || 36, vx: this.m * vx, vy: vy }; this.L.gates.push(o); return o; };
+  // 傳送口：從 (x, y) 鑽進去、從 (tx, ty) 出來，速度不變
+  R.port = function (x, y, tx, ty) { var o = { x: this.X(x), y: this.Y(y), tx: this.X(tx), ty: this.Y(ty), r: 30, m: this.m }; this.L.ports.push(o); return o; };
+  // 沖壓的 LED 牆：很快砸到 (x+tx, y+ty)、停一下、慢慢收回去
+  R.press = function (x, y, w, h, tx, ty, period, phase) {
+    var X = this.XR(x, w), Y = this.Y(y);
+    this.L.hazards.push({ kind: 'rect', x: X, y: Y, w: w, h: h, bx: X + this.m * tx, by: Y + ty, period: period, phase: phase || 0, slam: true, skin: 'press' });
+  };
+  // 旋轉展示台：平台繞著 (x, y) 轉圈（x 是平台中心）
+  R.spin = function (x, y, w, rad, period, phase) {
+    var o = { x: this.X(x) - w / 2, y: this.Y(y), w: w, orbit: rad, period: this.m * period, phase: this.m > 0 ? (phase || 0) : 0.5 - (phase || 0) };
+    this.L.movers.push(o); return o;
+  };
   R.tea = function (x, y) { this.L.teas.push({ x: this.X(x), y: this.Y(y) }); };
   R.secret = function (x, y) { this.L.teas.push({ x: this.X(x), y: this.Y(y), hidden: true, sec: this.env.sec, z: this.env.zone }); };
 
   // spec：{ cols, rows, zones, route: [{ c, r, fn, cp, zone, flip, msg }], hidden: [{ at: 路線上第幾格, c, r, fn }], ... }
   function build(spec) {
-    var L = { maze: true, solids: [], oneways: [], movers: [], crumbles: [], springs: [], nodes: [], hazards: [], teas: [], cps: [], trigs: [], secs: [], decos: [], wps: [], branches: [], winds: [], zones: spec.zones, cpMsg: {} };
+    var L = { maze: true, solids: [], oneways: [], movers: [], crumbles: [], springs: [], nodes: [], hazards: [], teas: [], cps: [], trigs: [], secs: [], decos: [], wps: [], branches: [], winds: [], gates: [], ports: [], zones: spec.zones, cpMsg: {} };
     var key, NC = spec.cols, NR = spec.rows, route = spec.route, i;
     for (key in spec.opt) L[key] = spec.opt[key];
     var open = {}, used = {};

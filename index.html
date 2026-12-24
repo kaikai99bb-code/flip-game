@@ -126,25 +126,30 @@ body.portrait #picker { padding: 8vw 6vw; z-index: 5; }
 #btnMute.off svg .wave { display: none; }
 #btnMute:not(.off) svg .x { display: none; }
 body:not(.playing) #btnPause { display: none; }
+body:not(.touch) #pSize { display: none; }
 
-/* 觸控按鍵 */
-#touch { display: none; position: fixed; left: 0; right: 0; bottom: 0; height: 46vh; pointer-events: none; z-index: 6; }
+/* 觸控按鍵：看得到的按鍵比較小，實際感應範圍往外多留一圈；大小可以在暫停選單調整 */
+#touch { --bs: calc(min(12.5vw, 20vh, 80px) * var(--tb, 1)); display: none; position: fixed; left: 0; right: 0; bottom: 0; height: 46vh; pointer-events: none; z-index: 6; }
 body.touch.playing #touch { display: block; }
-body.portrait #touch { height: 38vh; }
+body.portrait #touch { --bs: calc(min(18vw, 76px) * var(--tb, 1)); height: 38vh; }
+#touch, #touch * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; -webkit-user-drag: none; }
 #pad, #jump { position: absolute; pointer-events: auto; touch-action: none; }
+#pad::before, #jump::before { content: ""; position: absolute; inset: calc(var(--bs) * -0.3); }
+#jump::before { border-radius: 50%; }
 #pad {
-  left: max(3vw, env(safe-area-inset-left)); bottom: max(5vh, env(safe-area-inset-bottom)); width: min(40vw, 300px); height: min(30vh, 150px);
-  display: grid; grid-template-columns: 1fr 1fr; gap: 3%;
+  left: max(4vw, env(safe-area-inset-left)); bottom: max(6vh, env(safe-area-inset-bottom)); width: calc(var(--bs) * 2.12); height: var(--bs);
+  display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--bs) * 0.12);
 }
 #pad span, #jump {
-  display: grid; place-items: center; border-radius: 22px; background: rgba(95, 242, 255, 0.1);
-  box-shadow: inset 0 0 0 2px rgba(95, 242, 255, 0.4); transition: background 0.05s;
+  display: grid; place-items: center; border-radius: 18px; background: rgba(95, 242, 255, 0.08);
+  box-shadow: inset 0 0 0 1.5px rgba(95, 242, 255, 0.36); transition: background 0.05s;
 }
-#pad svg, #jump svg { width: 42%; height: 42%; fill: none; stroke: rgba(230, 250, 255, 0.85); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+#pad span, #pad svg, #jump svg { pointer-events: none; }
+#pad svg, #jump svg { width: 42%; height: 42%; fill: none; stroke: rgba(230, 250, 255, 0.8); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 #pad.L span:first-child, #pad.R span:last-child, #jump.on { background: rgba(95, 242, 255, 0.42); }
-#jump { right: max(4vw, env(safe-area-inset-right)); bottom: max(5vh, env(safe-area-inset-bottom)); width: min(34vh, 26vw, 170px); height: min(34vh, 26vw, 170px); border-radius: 50%; }
-body.portrait #pad { bottom: 12vh; height: 17vh; width: 46vw; }
-body.portrait #jump { bottom: 11vh; width: 34vw; height: 34vw; }
+#jump { right: max(5vw, env(safe-area-inset-right)); bottom: max(6vh, env(safe-area-inset-bottom)); width: calc(var(--bs) * 1.18); height: calc(var(--bs) * 1.18); border-radius: 50%; }
+body.portrait #pad { bottom: 13vh; }
+body.portrait #jump { bottom: 12vh; }
 
 #rotate { display: none; margin-top: 1.2em; color: var(--dim); font-size: 14px; text-align: center; padding: 0 16px; }
 body.portrait #rotate { display: block; }
@@ -179,7 +184,7 @@ body.portrait #intro, body.portrait #pause, body.portrait #end { padding: 10vw 8
     <div class="t-side">
       <p class="t-en">FLIP</p>
       <p class="t-tag">從社畜，到科技之巔。</p>
-      <div class="chsel"><button class="chip on" id="ch1">第一章　加班夜</button><button class="chip" id="ch2">第二章　颱風夜</button><button class="chip" id="ch3">第三章　玻璃帷幕</button></div>
+      <div class="chsel"><button class="chip on" id="ch1">第一章　加班夜</button><button class="chip" id="ch2">第二章　颱風夜</button><button class="chip" id="ch3">第三章　玻璃帷幕</button><button class="chip" id="ch4">第四章　發表會</button></div>
       <div class="menu">
         <button class="btn" id="tContinue">繼續</button>
         <button class="btn" id="tStart">開始</button>
@@ -219,6 +224,7 @@ body.portrait #intro, body.portrait #pause, body.portrait #end { padding: 10vw 8
     <button class="btn" id="pResume">繼續跑</button>
     <button class="btn ghost" id="pRetry">回到上一個打卡點</button>
     <button class="btn ghost" id="pMute">聲音：開</button>
+    <button class="btn ghost" id="pSize">按鍵大小：中</button>
     <div class="p-test" id="pTest"><button class="btn ghost" id="pPrev">上一段</button><button class="btn ghost" id="pNext">下一段</button><button class="btn ghost" id="pPick">回存檔點選單</button></div>
     <button class="btn ghost" id="pQuit">存檔並回標題</button>
   </section>
@@ -253,6 +259,7 @@ body.portrait #intro, body.portrait #pause, body.portrait #end { padding: 10vw 8
 <script src="js/maze.js"></script>
 <script src="js/level2.js"></script>
 <script src="js/level3.js"></script>
+<script src="js/level4.js"></script>
 <script src="js/art.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/main.js"></script>
