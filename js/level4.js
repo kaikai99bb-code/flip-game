@@ -160,13 +160,15 @@
 
   // ---------- LED 牆後台 ----------
   function d16(r) { // 沖壓的 LED 牆：很快砸下來、慢慢收回去，等它收回去再走。右邊那個平台是岔路（沒有標示）
-    r.thin(110, 130, 220); // 洞口正下方一定接得住，不能一路掉到底
-    r.thin(-310, 290, 370);
-    r.bar(-300, 848, 180, 22, 0, 0, 0, 'grid'); // 左邊的洞封起來：這一格只能從右邊下去
+    r.thin(190, 130, 140);
+    r.thin(-80, 290, 140);
     r.press(-90, 20, 160, 150, 0, 110, 2.4, 0);
     r.thin(200, 450, 140);
     r.press(190, 180, 160, 150, 0, 110, 2.4, 0.5);
-    r.thin(260, 640, 330); // 最後一塊寬平台：往左跳下去是出口，右邊牆上的門是岔路
+    r.plat(-720, 610, 1150, 40, true); // 夾層：走到最右邊才下得去
+    r.thin(430, 640, 150);
+    r.thin(300, 770, 260);
+    r.plat(-300, 870, 180, 60, true); // 樓板左邊的洞補起來：這一格只有右邊那個洞往下（左邊下去沒有路）
     r.tea(-10, 250);
   }
   function h1(r) { // 岔路（困難）：三台沖壓機排成一排，過去之後換面才有路；拿到晶片還要原路回來
@@ -296,11 +298,11 @@
     cell(4, 1, 'D', d21, 1), cell(4, 2, 'E', e22), cell(4, 3, 'E', e23),
     cell(3, 3, 'E', e24, 1, 'c4stage'), cell(2, 3, 'E', e25), cell(2, 2, 'E', e26)
   ];
-  var HIDDEN = [{ at: 16, c: 1, r: 2, fn: h1, back: 0 }, { at: 22, c: 3, r: 2, fn: h2, back: 2 }];
+  var HIDDEN = [{ at: 16, c: 1, r: 2, fn: h1, back: 1 }, { at: 22, c: 3, r: 2, fn: h2, back: 2 }];
 
   function build() {
     return Maze.build({
-      cols: 6, rows: 5, zones: ZONES, route: ROUTE, hidden: HIDDEN, floor: 'grid', hole: 300,
+      cols: 6, rows: 5, zones: ZONES, route: ROUTE, hidden: HIDDEN, floor: 'grid', hole: 300, holeSafe: true,
       opt: { ch: 4, expo: true, goalText: ['主舞台', '發表會開始 →'] }
     });
   }

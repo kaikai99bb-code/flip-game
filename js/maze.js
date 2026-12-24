@@ -140,7 +140,7 @@
   // 監視器：a0（度；0 朝右、90 朝下）固定，或在 a0～a1 之間來回掃；連續看到人 lock 秒就朝他開一槍，牆擋得住視線
   R.cam = function (x, y, a0, a1, period, phase, o) {
     o = o || {}; var m = this.m, rad = function (d) { d = d * Math.PI / 180; return m > 0 ? d : Math.PI - d; };
-    var c = { x: this.X(x), y: this.Y(y), a0: rad(a0), range: o.range || 460, fov: o.fov || 0.27, lock: o.lock || 0.5, cool: o.cool || 1.4, speed: o.speed || 520 };
+    var c = { x: this.X(x), y: this.Y(y), a0: rad(a0), range: o.range || 460, fov: o.fov || 0.27, lock: o.lock || 0.4, cool: o.cool || 1.4, speed: o.speed || 520 };
     if (a1 !== undefined && a1 !== null) { c.a1 = rad(a1); c.period = period; c.phase = phase || 0; }
     this.L.cams.push(c); return c;
   };
@@ -158,7 +158,7 @@
 
   // spec：{ cols, rows, zones, route: [{ c, r, fn, cp, zone, flip, msg }], hidden: [{ at: 路線上第幾格, c, r, fn }], ... }
   function build(spec) {
-    var L = { maze: true, solids: [], oneways: [], movers: [], crumbles: [], springs: [], nodes: [], hazards: [], teas: [], cps: [], trigs: [], secs: [], decos: [], wps: [], branches: [], winds: [], gates: [], ports: [], cams: [], dirs: {}, zones: spec.zones, cpMsg: {} };
+    var L = { maze: true, solids: [], oneways: [], movers: [], crumbles: [], springs: [], nodes: [], hazards: [], teas: [], cps: [], trigs: [], secs: [], decos: [], wps: [], branches: [], winds: [], gates: [], ports: [], cams: [], dirs: {}, holes: [], zones: spec.zones, cpMsg: {} };
     var key, NC = spec.cols, NR = spec.rows, route = spec.route, i;
     for (key in spec.opt) L[key] = spec.opt[key];
     var open = {}, used = {};
@@ -198,7 +198,8 @@
       c = +key.split(',')[0]; r = +key.split(',')[1];
       var fx0 = c * CW + (open['v' + c + ',' + r] ? 0 : WT / 2), fx1 = (c + 1) * CW - (open['v' + (c + 1) + ',' + r] ? 0 : WT / 2);
       if (open['h' + c + ',' + r]) { // 地板有往下的洞：有樓板的章節，洞以外的地方一樣不能踩
-        if (spec.hole) {
+        if (spec.hole) L.holes.push({ c: c, r: r, x: c * CW + CW / 2, y: -r * CH - WT / 2, half: spec.hole, land: LAND });
+        if (spec.hole && !spec.holeSafe) { // holeSafe：洞以外的樓板可以踩（掉下去不會出局，走到洞口再往下）
           L.hazards.push({ kind: 'rect', x: fx0, y: -r * CH - WT / 2 - 22, w: c * CW + CW / 2 - spec.hole - fx0, h: 22, skin: spec.floor || 'flood' });
           L.hazards.push({ kind: 'rect', x: c * CW + CW / 2 + spec.hole, y: -r * CH - WT / 2 - 22, w: fx1 - (c * CW + CW / 2 + spec.hole), h: 22, skin: spec.floor || 'flood' });
         }

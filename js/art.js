@@ -1970,12 +1970,32 @@ var Art = (function () {
   }
 
   // ---------- 一整張遊戲畫面 ----------
+  // 樓板上真的開著的洞口：正上方畫一組比較亮、往下流動的箭頭，直接告訴你從哪裡下去（只有路線往下的格子才畫）
+  function drawHoleArrows(L, cam, time) {
+    if (!L.holes || !L.holes.length) return;
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = 7;
+    for (var k = 0; k < L.holes.length; k++) {
+      var hl = L.holes[k], dr = L.dirs[hl.c + ',' + hl.r], q;
+      if (!dr || dr.out !== 'B') continue;
+      if (hl.y - cam.y < -80 || hl.y - cam.y > H + 260 || hl.x - cam.x < -400 || hl.x - cam.x > W + 400) continue;
+      if (!hl.open) { hl.open = []; for (q = -1; q <= 1; q += 2) { var gx = hl.x + q * (hl.land + hl.half) / 2, blocked = false; for (var si = 0; si < L.solids.length; si++) { var so = L.solids[si]; if (!so.thin && so.x <= gx && so.x + so.w >= gx && so.y <= hl.y + 40 && so.y + so.h >= hl.y + 20) { blocked = true; break; } } hl.open.push(!blocked); } }
+      for (q = 0; q < 2; q++) if (hl.open[q]) {
+        var px = hl.x + (q ? 1 : -1) * (hl.land + hl.half) / 2 - cam.x;
+        for (var hk = 0; hk < 3; hk++) {
+          var hf = (time * 1.1 + hk / 3) % 1, hy = hl.y - 190 + hf * 150 - cam.y;
+          ctx.strokeStyle = 'rgba(200,255,90,' + (0.8 * Math.sin(hf * Math.PI)).toFixed(3) + ')';
+          ctx.beginPath(); ctx.moveTo(px - 34, hy); ctx.lineTo(px, hy + 30); ctx.lineTo(px + 34, hy); ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
+  }
   function world(g, cam, fx, time) {
     var L = g.level, prog = L.maze ? clamp(g.cp / Math.max(1, L.cps.length - 1), 0, 1) : clamp(g.p.x / L.width, 0, 1), i;
     if (fx.progShown != null) prog = fx.progShown;
     curL = L; curG = g; curT = time; curFx = fx;
     drawSky(cam, prog, time, fx.baseY, L.rain);
-    if (L.maze) drawMazeBack(L, cam, time); else drawSlabs(L, cam);
+    if (L.maze) { drawMazeBack(L, cam, time); drawHoleArrows(L, cam, time); } else drawSlabs(L, cam);
     var c0 = Math.floor((cam.x - 700) / Sim.COL), c1 = Math.floor((cam.x + W + 700) / Sim.COL);
     var seen = fx._seen || (fx._seen = {}), stamp = 0;
     // 同一個物件可能登記在好幾個分格裡，每一輪只畫一次
