@@ -153,12 +153,14 @@
   R.pass = function (x, y, secs) { var o = this.node(x, y); o.set = 1; o.hold = secs; return o; };
   // 彈力牆：碰到就被往 dir 那一側斜上方彈出去
   R.pad = function (x, y, dir, vx, vy) { var o = { x: this.X(x), y: this.Y(y), r: 46, rw: 22, rh: 46, vx: this.m * dir * (vx || 560), vy: vy || -820, skin: 'pad' }; this.L.gates.push(o); return o; };
+  // 夾層上的洞口：正上方畫往下流動的箭頭（跟樓板的洞一樣），讓人一眼看出從哪裡下去
+  R.down = function (x, y) { this.L.marks.push({ x: this.X(x), y: this.Y(y) }); };
   R.tea = function (x, y) { this.L.teas.push({ x: this.X(x), y: this.Y(y) }); };
   R.secret = function (x, y) { this.L.teas.push({ x: this.X(x), y: this.Y(y), hidden: true, sec: this.env.sec, z: this.env.zone }); };
 
   // spec：{ cols, rows, zones, route: [{ c, r, fn, cp, zone, flip, msg }], hidden: [{ at: 路線上第幾格, c, r, fn }], ... }
   function build(spec) {
-    var L = { maze: true, solids: [], oneways: [], movers: [], crumbles: [], springs: [], nodes: [], hazards: [], teas: [], cps: [], trigs: [], secs: [], decos: [], wps: [], branches: [], winds: [], gates: [], ports: [], cams: [], dirs: {}, holes: [], zones: spec.zones, cpMsg: {} };
+    var L = { maze: true, solids: [], oneways: [], movers: [], crumbles: [], springs: [], nodes: [], hazards: [], teas: [], cps: [], trigs: [], secs: [], decos: [], wps: [], branches: [], winds: [], gates: [], ports: [], cams: [], dirs: {}, holes: [], marks: [], zones: spec.zones, cpMsg: {} };
     var key, NC = spec.cols, NR = spec.rows, route = spec.route, i;
     for (key in spec.opt) L[key] = spec.opt[key];
     var open = {}, used = {};

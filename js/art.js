@@ -1479,6 +1479,22 @@ var Art = (function () {
       if (h.period) { Sim.posOf(h, t, _p); x = _p.x - cam.x; y = _p.y - cam.y; } else { x = h.x - cam.x; y = h.y - cam.y; }
       if (h.skin === 'togbar') { // 換面光柵：是現在這一面的顏色才會電人，另一面只剩一條細線
         if (y > H + 40 || y + h.h < -40) return;
+        if (h.h > h.w) { // 直的光柵：整條從上畫到下（以前只畫了中間一小段，幾乎看不到）
+          if (x > W + 40 || x + h.w < -40) return;
+          var vx = x + h.w / 2, vy0 = Math.max(y, -20), vy1 = Math.min(y + h.h, H + 20);
+          if (vy1 <= vy0) return;
+          ctx.fillStyle = '#39406a'; ctx.fillRect(vx - 12, y - 8, 24, 10); ctx.fillRect(vx - 12, y + h.h - 2, 24, 10);
+          if (g.flip === h.tog) {
+            ctx.fillStyle = 'rgba(' + TOGRGB[h.tog] + ',0.16)'; ctx.fillRect(vx - 20, vy0, 40, vy1 - vy0);
+            ctx.fillStyle = 'rgba(' + TOGRGB[h.tog] + ',0.3)'; ctx.fillRect(vx - 9, vy0, 18, vy1 - vy0);
+            ctx.fillStyle = TOGC[h.tog]; ctx.fillRect(vx - 3.5, vy0, 7, vy1 - vy0); ctx.fillStyle = '#ffffff'; ctx.fillRect(vx - 1, vy0, 2, vy1 - vy0);
+            ctx.fillStyle = 'rgba(255,255,255,0.75)';
+            for (var vk = y + ((time * 110) % 70); vk < y + h.h - 16; vk += 70) if (vk > vy0 && vk < vy1 - 16) ctx.fillRect(vx - 5, vk, 10, 16);
+          } else {
+            ctx.strokeStyle = 'rgba(' + TOGRGB[h.tog] + ',0.34)'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 9]); ctx.beginPath(); ctx.moveTo(vx, vy0); ctx.lineTo(vx, vy1); ctx.stroke(); ctx.setLineDash([]);
+          }
+          return;
+        }
         var gc = TOGC[h.tog], gon = g.flip === h.tog, gx0 = Math.max(x, -20), gx1 = Math.min(x + h.w, W + 20), gy = y + h.h / 2;
         if (gx1 <= gx0) return;
         ctx.fillStyle = '#39406a'; ctx.fillRect(x - 8, gy - 12, 10, 24); ctx.fillRect(x + h.w - 2, gy - 12, 10, 24);
@@ -1973,7 +1989,7 @@ var Art = (function () {
   // ---------- 一整張遊戲畫面 ----------
   // 樓板上真的開著的洞口：正上方畫一組比較亮、往下流動的箭頭，直接告訴你從哪裡下去（只有路線往下的格子才畫）
   function drawHoleArrows(L, cam, time) {
-    if (!L.holes || !L.holes.length) return;
+    if ((!L.holes || !L.holes.length) && (!L.marks || !L.marks.length)) return;
     ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = 7;
     for (var k = 0; k < L.holes.length; k++) {
       var hl = L.holes[k], dr = L.dirs[hl.c + ',' + hl.r], q;
@@ -1987,6 +2003,15 @@ var Art = (function () {
           ctx.strokeStyle = 'rgba(200,255,90,' + (0.8 * Math.sin(hf * Math.PI)).toFixed(3) + ')';
           ctx.beginPath(); ctx.moveTo(px - 34, hy); ctx.lineTo(px, hy + 30); ctx.lineTo(px + 34, hy); ctx.stroke();
         }
+      }
+    }
+    for (k = 0; L.marks && k < L.marks.length; k++) {
+      var mk = L.marks[k];
+      if (mk.y - cam.y < -80 || mk.y - cam.y > H + 260 || mk.x - cam.x < -100 || mk.x - cam.x > W + 100) continue;
+      for (var mh = 0; mh < 3; mh++) {
+        var mf = (time * 1.1 + mh / 3) % 1, my = mk.y - 190 + mf * 150 - cam.y;
+        ctx.strokeStyle = 'rgba(200,255,90,' + (0.8 * Math.sin(mf * Math.PI)).toFixed(3) + ')';
+        ctx.beginPath(); ctx.moveTo(mk.x - cam.x - 34, my); ctx.lineTo(mk.x - cam.x, my + 30); ctx.lineTo(mk.x - cam.x + 34, my); ctx.stroke();
       }
     }
     ctx.restore();
