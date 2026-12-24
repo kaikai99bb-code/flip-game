@@ -225,7 +225,7 @@
       var cell = route[i], next = route[i + 1], e = entry(i), mir;
       if (i === 0 || cell.cp) {
         sec++;
-        L.cps.push({ x: i === 0 ? start.x + 60 : e.x, y: e.y, r: i === 0 ? 60 : 100 });
+        L.cps.push({ x: i === 0 ? start.x + 60 : e.x, y: e.y, r: i === 0 ? 60 : 100, wide: i && spec.holeSafe && (e.side === 'B' || e.side === 'T') ? spec.hole + 30 : 0 }); // wide：樓板可以踩的章節，從洞口上下經過就算打卡（不一定會踩到正中間的接點）
         L.secs.push({ zone: cell.zone, x0: 0, x1: 0, killY: 400, minY: top(cell.r), maxY: -cell.r * CH, first: cell.zone !== lastZone, room: i });
         if (cell.msg) L.cpMsg[sec] = cell.msg;
         lastZone = cell.zone;

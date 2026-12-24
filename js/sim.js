@@ -111,7 +111,7 @@
         a = o.x; b = o.x + o.dir * o.span;
         return [Math.min(a, b) - 40, Math.max(a, b) + 40];
       case 'teas': return [o.x - 40, o.x + 40];
-      case 'cps': return [o.x - 130, o.x + 130];
+      case 'cps': return [o.x - Math.max(130, (o.wide || 0) + 30), o.x + Math.max(130, (o.wide || 0) + 30)];
       case 'decos': return [o.x - 80, o.x + 80];
       case 'winds': return [o.x, o.x + o.w];
     }
@@ -506,9 +506,9 @@
           if (Math.abs(o.x - p.x) < 34 && o.y > p.y - P.h - 26 && o.y < p.y + 22) { g.teaGot[i] = 1; g.teaCount++; g.ev.push('tea', i); }
         }
         list = cell.cps;
-        if (list && p.ground) for (k = 0; k < list.length; k++) {
+        if (list) for (k = 0; k < list.length; k++) {
           i = list[k]; o = L.cps[i];
-          if (i > g.cp && Math.abs(o.x - p.x) < (o.r || 60) && Math.abs(o.y - p.y) < 3) { g.cp = i; g.flip = 0; g.flipLeft = 0; g.ev.push('cp', i); }
+          if (i > g.cp && ((p.ground && Math.abs(o.x - p.x) < (o.r || 60) && Math.abs(o.y - p.y) < 3) || (o.wide && Math.abs(o.x - p.x) < o.wide && p.y > o.y - 110 && p.y < o.y + 70))) { g.cp = i; g.flip = 0; g.flipLeft = 0; g.ev.push('cp', i); }
         }
       });
       while (g.nextTrig < L.trigs.length && p.x >= L.trigs[g.nextTrig].x) { g.ev.push('msg', L.trigs[g.nextTrig].id); g.nextTrig++; }

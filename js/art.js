@@ -518,7 +518,7 @@ var Art = (function () {
         ctx.fillStyle = 'rgba(8,8,24,0.5)'; ctx.fillRect(wx + 19, wy, 2, 52);
       }
       for (var fb = Math.max(1, Math.ceil((y0 - y) / 312)); fb * 312 < Math.min(h, y1 - y); fb++) tube(x, y + fb * 312 - 8, w, fb % 2 ? '#22e6d6' : '#ff3fa4', 0.3);
-      var sgl = curL && curL.ch === 4 ? SIGN4 : curL && curL.ch === 5 ? SIGN5 : curL && curL.ch === 3 ? null : SIGN3; // 第三章是大樓裡面，不掛街上的招牌
+      var sgl = curL && curL.ch === 4 ? SIGN4 : curL && curL.ch === 5 ? SIGN5 : curL && curL.ch === 6 ? SIGN6 : curL && curL.ch === 3 ? null : SIGN3; // 第三章是大樓裡面，不掛街上的招牌
       if (sgl) {
         bgSign(x + 150 + hash(s.x, 3) * 500, y + 130, sgl[Math.floor(hash(s.x, s.y) * sgl.length)], NEON[Math.floor(hash(s.y, 7) * NEON.length)], 0.55);
         bgSign(x + 860 + hash(s.x, 5) * 400, y + 520, sgl[Math.floor(hash(s.x + 9, s.y) * sgl.length)], NEON[Math.floor(hash(s.y, 11) * NEON.length)], 0.55);
@@ -734,11 +734,11 @@ var Art = (function () {
         for (k = 0; k < 15; k++) { ctx.fillStyle = k % 2 ? 'rgba(157,107,255,0.1)' : 'rgba(110,60,220,0.05)'; ctx.fillRect(x + k * 100, y, 100, CHt); }
         for (k = 0; k < 5; k++) { hv = hash(c * 2.9 + k, r * 4.3); px = x + 150 + k * 300; cone(px, y + 20, Math.PI / 2 + Math.sin(time * (0.4 + hv * 0.4) + hv * 20) * 0.5, 820, 0.11, WINC[(k + c) % 4], 0.2); ctx.fillStyle = '#3a3870'; ctx.fillRect(px - 14, y + 4, 28, 18); }
         glow(x + 750, y + 430, 300, '#9d6bff', 0.18);
-        ctx.fillStyle = 'rgba(200,170,255,' + (0.2 + 0.04 * Math.sin(time * 2)) + ')'; ctx.font = '900 190px ' + SERIF; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('巨塔', x + 750, y + 420);
-        ctx.fillStyle = 'rgba(95,242,255,0.38)'; ctx.font = '700 26px ' + MONO; ctx.fillText('GT TECH  ·  AI LAUNCH  09:00', x + 750, y + 560);
+        ctx.fillStyle = 'rgba(200,170,255,' + (0.2 + 0.04 * Math.sin(time * 2)) + ')'; ctx.font = '900 190px ' + SERIF; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(L.ch === 6 ? '靈犀' : '巨塔', x + 750, y + 420);
+        ctx.fillStyle = 'rgba(95,242,255,0.38)'; ctx.font = '700 26px ' + MONO; ctx.fillText(L.ch === 6 ? 'LINGXI  ·  IPO  09:00' : 'GT TECH  ·  AI LAUNCH  09:00', x + 750, y + 560);
         ctx.fillStyle = 'rgba(8,8,24,0.22)'; for (q = 0; q < 40; q++) ctx.fillRect(x + 380, y + 300 + q * 7 + ((time * 10) % 7), 740, 2);
         tube(x + 100, y + CHt - 60, CWd - 200, '#ff3fa4', 0.3);
-      } else if (z === 'A') { // 巷子：鐵捲門上面一條燈管、牆上的直式招牌、水管
+      } else if (bk === 'A') { // 巷子：鐵捲門上面一條燈管、牆上的直式招牌、水管
         ctx.strokeStyle = 'rgba(120,190,220,0.17)'; ctx.fillStyle = 'rgba(120,170,200,0.06)';
         for (k = 0; k < 5; k++) { q = x + 60 + k * 300; ctx.fillRect(q, y + 520, 190, 380); ctx.strokeRect(q, y + 520, 190, 380); for (hv = 0; hv < 8; hv++) ctx.fillRect(q + 6, y + 540 + hv * 44, 178, 3); }
         ctx.beginPath(); ctx.moveTo(x, y + 150); ctx.lineTo(x + CWd, y + 150); ctx.moveTo(x, y + 172); ctx.lineTo(x + CWd, y + 172);
@@ -746,7 +746,7 @@ var Art = (function () {
         ctx.stroke();
         for (k = 0; k < 5; k++) tube(x + 60 + k * 300, y + 510, 190, (k + c) % 2 ? '#ff3fa4' : '#22e6d6', 0.4);
         for (k = 0; k < 3; k++) { hv = hash(c * 3.7 + k, r * 6.1); bgSign(x + 268 + k * 470 + hv * 40, y + 210, SIGN3[Math.floor(hv * 97 + k * 3) % SIGN3.length], NEON[(k + c + r) % NEON.length], 0.55); }
-      } else if (z === 'B') { // 天井：鐵窗，有幾戶還亮著燈，牆上一塊旅社的招牌
+      } else if (bk === 'B') { // 天井：鐵窗，有幾戶還亮著燈，牆上一塊旅社的招牌
         for (k = 0; k < 7; k++) for (q = 0; q < 4; q++) {
           hv = hash(c * 7.1 + k, r * 3.3 + q); var wx = x + 70 + k * 205, wy = y + 70 + q * 210;
           if (wx > W || wx + 96 < 0) continue;
@@ -757,7 +757,7 @@ var Art = (function () {
         }
         bgSign(x + 180, y + 300, '大旅社', '#9d6bff', 0.55); bgSign(x + 1210, y + 480, '洗衣店', '#22e6d6', 0.5);
         tube(x + 40, y + CHt - 46, CWd - 80, zn, 0.22);
-      } else if (z === 'C') { // 鷹架：鋼管、綠色防護網、一閃一閃的警示燈
+      } else if (bk === 'C') { // 鷹架：鋼管、綠色防護網、一閃一閃的警示燈
         ctx.strokeStyle = 'rgba(255,215,120,0.2)'; ctx.beginPath();
         for (k = 0; k <= 10; k++) { ctx.moveTo(x + k * 150, y); ctx.lineTo(x + k * 150, y + CHt); }
         for (k = 0; k <= 6; k++) { ctx.moveTo(x, y + k * 150); ctx.lineTo(x + CWd, y + k * 150); }
@@ -766,7 +766,7 @@ var Art = (function () {
         ctx.fillStyle = 'rgba(40,200,150,0.1)'; for (k = 0; k < 10; k += 3) ctx.fillRect(x + k * 150 + 4, y + ((k * 7 + c) % 4) * 150 + 4, 292, 292);
         for (k = 1; k < 10; k += 2) for (q = 1; q < 6; q += 2) { hv = hash(c * 4.1 + k, r * 7.3 + q); if (hv > 0.45) { px = x + k * 150; py = y + q * 150; if (px > -30 && px < W + 30 && py > -30 && py < H + 30) glow(px, py, 20, '#ffd24a', 0.2 + 0.45 * Math.max(0, Math.sin(time * 2.5 + hv * 30))); } }
         bgSign(x + 640, y + 320, '施工中', '#ffd24a', 0.55);
-      } else if (z === 'D') { // 招牌叢林：密密麻麻的招牌，亮的暗的都有
+      } else if (bk === 'D') { // 招牌叢林：密密麻麻的招牌，亮的暗的都有
         for (k = 0; k < 16; k++) {
           var sw2 = 60 + hash(k, c * 9 + r) * 70, sh2 = 150 + hash(k + 20, c + r * 4) * 190, sx2 = x + 40 + (k % 8) * 185 + hash(k, 3) * 50, sy2 = y + 50 + Math.floor(k / 8) * 420 + hash(k, 5) * 120;
           if (sx2 > W || sx2 + sw2 < 0) continue;
@@ -1043,6 +1043,7 @@ var Art = (function () {
   var SIGN3 = ['牛肉麵', '機車行', '彩券行', '鹹酥雞', '電器行', '排骨飯', '冰果室', '檳榔攤', '自助餐', '豆漿店', '理髮廳', '五金行', '水電行', '滷肉飯', '手搖飲', '通訊行', '影印店', '夜未眠', '電腦城', '大飯店'];
   // 固定不動、在街區裡的借力點一律是鎖在外牆上的直式招牌
   var SIGN4 = ['新品區', '體驗區', '發表會', '報到處', '媒體區', '後台區', '貴賓席', '直播中', '控制室', '展示區', '服務台', '工作證'];
+  var SIGN6 = ['敲鐘', '上市', '掛牌', '行情', '交割', '證券', '金控', '港都', '承銷', '開盤', '漲停', '靈犀'];
   var SIGN5 = ['黃光區', '無塵室', '蝕刻區', '薄膜區', '擴散區', '量測站', '光罩庫', '天車道', '出貨區', '管制區', '氮氣櫃', '純水站'];
   function isSign(n) { return !n.period && !n.orbit && !n.swing && !n.drone && n.set === undefined && 'ABCDSPQRXYabcde'.indexOf(n.z) >= 0 && n.z !== ''; }
   function prepLinks(L) {
