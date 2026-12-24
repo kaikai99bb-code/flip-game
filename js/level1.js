@@ -107,7 +107,7 @@
   B.heat = function (xl, w, on, off, phase) {
     this.L.hazards.push({ kind: 'rect', x: this.last.x + xl, y: this.last.y - 16, w: w, h: 16, on: on, off: off, phase: phase || 0, skin: 'heat' });
   };
-  // 珍珠奶茶
+  // 晶片（程式裡沿用 tea 這個名字）
   B.tea = function (dx, dy) { this.L.teas.push({ x: this.cx + dx, y: this.cy + dy }); };
   B.teaOn = function (xl, dy) { this.L.teas.push({ x: this.last.x + xl, y: this.last.y + dy }); };
   // 劇情訊息
@@ -200,8 +200,10 @@
     b.msg('node', -40);
     b.N(200, -60); b.R(400, 0, 380);
     b.N(200, -60); b.N(410, -60); b.R(610, 0, 360);
-    b.N(190, -60); b.N(380, -100); b.N(570, -140); b.R(740, -160, 340);
-    return b.X(170, 60);
+    // 沿著一整面招牌牆往上爬三層，爬上去正對著創業大賽的倒數看板，再從高樓一躍而下
+    b.L.decos.push({ kind: 'board', x: b.cx + 600, y: b.cy - 650, w: 440, h: 160 });
+    b.N(170, -70); b.N(325, -170); b.N(480, -270); b.R(640, -300, 340);
+    return b.X(170, 200);
   });
   S('A', function (b) { // 鄰棟外牆：第一次往上爬
     b.msg('climb', -40);

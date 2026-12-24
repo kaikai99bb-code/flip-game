@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>翻身 FLIP</title>
-<meta name="claude:search" content="翻身 FLIP 是一款 2D 跑酷平台遊戲，目前有三章：第一章〈加班夜〉在台灣夜晚的屋頂上一路往右跑；第二章〈颱風夜〉是一張 7×5 格的地圖，路線在巷弄的天井、鷹架與招牌之間上下左右繞，還有逆風、陣風、上升氣流與滑翔；第三章〈玻璃帷幕〉是一棟 5×7 格的玻璃大樓，從大廳一路往上爬到 88 樓，要對付電扶梯、定時亮起的玻璃、一踩就碎的玻璃、旋轉雷射與掃描線。玩家操作戴著科技目鏡的上班族，在空中靠近發光的訊號點時再按一次跳躍就能借力翻身。每章有打卡點、珍珠奶茶與不標示的隱藏岔路，進度與紀錄會自動存檔；支援鍵盤與手機觸控。">
+<meta name="claude:search" content="翻身 FLIP 是一款 2D 跑酷平台遊戲，目前有三章：第一章〈加班夜〉在台灣夜晚的屋頂上一路往右跑；第二章〈颱風夜〉是一張 7×5 格的地圖，路線在巷弄的天井、鷹架與招牌之間上下左右繞，還有逆風、陣風、上升氣流與滑翔；第三章〈玻璃帷幕〉是一棟 5×7 格的玻璃大樓，從大廳一路往上爬到 88 樓，要對付電扶梯、定時亮起的玻璃、一踩就碎的玻璃、旋轉雷射與掃描線。玩家操作戴著科技目鏡的上班族，在空中靠近發光的訊號點時再按一次跳躍就能借力翻身。每章有打卡點、可以蒐集的晶片，以及不標示的隱藏岔路（盡頭藏著金色的稀有晶片），進度與紀錄會自動存檔；支援鍵盤與手機觸控。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&family=Noto+Sans+TC:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -104,7 +104,20 @@ body:not(.touch) .t-help.tc { display: none; }
 .rec-dim { color: var(--dim); }
 .rec-log { font-variant-numeric: tabular-nums; font-size: 0.95em; }
 #recSync { margin: 0; color: var(--dim); }
-body.portrait #records { padding: 8vw 6vw; }
+body.portrait #records { padding: 8vw 6vw; z-index: 5; }
+
+/* 存檔點選單（試玩用） */
+#picker { z-index: 3; flex-direction: column; justify-content: flex-start; gap: 0.8em; background: rgba(7, 10, 36, 0.985); padding: 4% 7%; overflow: auto; touch-action: pan-y; }
+#picker h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 2.6em; color: #fff; }
+.pk-note { margin: 0; color: var(--dim); line-height: 1.6; max-width: 46em; }
+#pkGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.6em, 1fr)); gap: 0.5em; }
+.pk { font: inherit; font-family: Consolas, Menlo, monospace; font-weight: 700; font-size: 1.15em; font-variant-numeric: tabular-nums; padding: 0.6em 0; border-radius: 0.3em; background: rgba(95, 242, 255, 0.1); color: var(--cyan); box-shadow: inset 0 0 0 1.5px rgba(95, 242, 255, 0.4); }
+.pk.fork { box-shadow: inset 0 0 0 2px rgba(255, 200, 80, 0.85); color: #ffd98a; background: rgba(255, 200, 80, 0.1); }
+.pk:active { background: rgba(95, 242, 255, 0.4); }
+.p-test { display: none; gap: 0.6em; flex-wrap: wrap; }
+.p-test .btn { min-width: 0; }
+body.testing .p-test { display: flex; }
+body.portrait #picker { padding: 8vw 6vw; z-index: 5; }
 
 /* 右上角小按鈕 */
 #corner { position: absolute; top: 2.2%; right: 1.6%; display: flex; gap: 0.6em; z-index: 5; }
@@ -171,6 +184,7 @@ body.portrait #intro, body.portrait #pause, body.portrait #end { padding: 10vw 8
         <button class="btn" id="tContinue">繼續</button>
         <button class="btn" id="tStart">開始</button>
         <button class="btn ghost" id="tRecords">遊玩紀錄</button>
+        <button class="btn ghost" id="tTest" style="display:none">存檔點選單（試玩）</button>
       </div>
       <p id="tBest"></p>
       <p class="t-help kb">← → 移動　空白鍵跳躍（按越久跳越高）　R 回到打卡點　Esc 暫停</p>
@@ -186,6 +200,14 @@ body.portrait #intro, body.portrait #pause, body.portrait #end { padding: 10vw 8
     <button class="btn" id="recClose">回標題</button>
   </section>
 
+  <section class="screen" id="picker">
+    <h2>存檔點選單</h2>
+    <p class="pk-note">試玩用：直接從任何一段開始。這裡玩的不會寫進存檔與紀錄。遊玩中左上角會標出目前是第幾段。</p>
+    <div class="chsel" id="pkCh"></div>
+    <div id="pkGrid"></div>
+    <button class="btn" id="pkClose">回標題</button>
+  </section>
+
   <section class="screen" id="intro">
     <h2 id="introHead"></h2>
     <p id="introBody"></p>
@@ -197,6 +219,7 @@ body.portrait #intro, body.portrait #pause, body.portrait #end { padding: 10vw 8
     <button class="btn" id="pResume">繼續跑</button>
     <button class="btn ghost" id="pRetry">回到上一個打卡點</button>
     <button class="btn ghost" id="pMute">聲音：開</button>
+    <div class="p-test" id="pTest"><button class="btn ghost" id="pPrev">上一段</button><button class="btn ghost" id="pNext">下一段</button><button class="btn ghost" id="pPick">回存檔點選單</button></div>
     <button class="btn ghost" id="pQuit">存檔並回標題</button>
   </section>
 
@@ -206,7 +229,7 @@ body.portrait #intro, body.portrait #pause, body.portrait #end { padding: 10vw 8
     <dl class="stats">
       <div><dt>通關時間</dt><dd id="eTime">0:00</dd></div>
       <div><dt>失誤</dt><dd id="eDeaths">0</dd></div>
-      <div><dt>珍珠奶茶</dt><dd id="eTeas">0</dd></div>
+      <div><dt>晶片</dt><dd id="eTeas">0</dd></div>
       <div><dt>稱號</dt><dd id="eRank"></dd></div>
     </dl>
     <p id="eNew">刷新最佳紀錄</p>

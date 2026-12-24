@@ -44,6 +44,8 @@ var Sfx = (function () {
     switch (name) {
       case 'jump': tone(sfxBus, t, 300, 0.13, 'triangle', 0.16, 560); break;
       case 'land': combo = 0; noise(sfxBus, t, 0.07, 0.1, 380, 0.7, 'lowpass'); break;
+      case 'landBig': combo = 0; tone(sfxBus, t, 150, 0.28, 'sine', 0.34, 46); noise(sfxBus, t, 0.16, 0.16, 300, 0.6, 'lowpass'); tone(delay, t, hz(12), 0.3, 'triangle', 0.07); break;
+      case 'rare': [12, 16, 19, 24, 28, 31, 36].forEach(function (s, i) { tone(sfxBus, t + i * 0.055, hz(s), 0.5, 'triangle', 0.17); tone(delay, t + i * 0.055, hz(s + 12), 0.35, 'sine', 0.07); }); noise(sfxBus, t, 0.5, 0.05, 6000, 1.5, 'highpass'); break;
       case 'node': // 連續借力時音高一路往上
         var n = PENTA[Math.min(combo, PENTA.length - 1)]; combo++;
         tone(sfxBus, t, hz(n + 12), 0.32, 'triangle', 0.24); tone(sfxBus, t, hz(n + 24), 0.2, 'sine', 0.1);
@@ -54,7 +56,7 @@ var Sfx = (function () {
       case 'crumble': noise(sfxBus, t, 0.3, 0.14, 700, 0.6); break;
       case 'die': tone(sfxBus, t, 420, 0.35, 'sawtooth', 0.16, 60); noise(sfxBus, t, 0.3, 0.2, 900, 0.5); break;
       case 'cp': [0, 7, 12, 19].forEach(function (s, i) { tone(sfxBus, t + i * 0.07, hz(s + 12), 0.3, 'triangle', 0.16); }); break;
-      case 'tea': [12, 15, 19, 24].forEach(function (s, i) { tone(sfxBus, t + i * 0.05, hz(s + 12), 0.22, 'sine', 0.16); }); break;
+      case 'tea': [12, 19, 24].forEach(function (s, i) { tone(sfxBus, t + i * 0.045, hz(s + 12), 0.2, 'square', 0.06); tone(sfxBus, t + i * 0.045, hz(s + 12), 0.22, 'sine', 0.14); }); break;
       case 'msg': tone(sfxBus, t, 880, 0.09, 'sine', 0.12); tone(sfxBus, t + 0.1, 1175, 0.14, 'sine', 0.12); break;
       case 'ui': tone(sfxBus, t, 660, 0.07, 'triangle', 0.12); break;
       case 'win': [0, 3, 7, 12, 15, 19, 24].forEach(function (s, i) { tone(sfxBus, t + i * 0.11, hz(s), 0.6, 'triangle', 0.18); tone(delay, t + i * 0.11, hz(s + 12), 0.4, 'sine', 0.06); }); break;

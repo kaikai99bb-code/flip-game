@@ -17,15 +17,24 @@
   var g = Sim.newGame(L);
   var state = 'title';          // title | intro | play | pause | end
   var time = 0, acc = 0, last = 0, scale = 1, playTime = 0, deadT = 0, winT = 0;
-  var cam = { x: -400, y: -470, ty: -470, look: 0, shake: 0, hi: 0, gy: 0 };
+  var cam = { x: -400, y: -470, ty: -470, look: 0, shake: 0, hi: 0, gy: 0, punch: 0 };
   var fx = newFx();
   var keys = { l: false, r: false, jump: false }, touch = { l: false, r: false, jump: false };
   var msgQ = [], msgCur = null, zoneCard = null, zonesSeen = {};
   var lastSec = -1;
   var quality = 1, slowT = 0, frameAvg = 1 / 60;   // 裝置跑不動時自動降低解析度
+  // 試玩模式：從存檔點選單直接跳到某一段，不寫存檔也不算紀錄。公開網址要在網址後面加 ?test 才看得到選單。
+  var testOK = /[?&#]test\b/.test(location.search + location.hash) || !/github\.io$/.test(location.hostname);
+  var testMode = false;
+  var frozen = false;           // 測試用：停住不動，只看畫面
+  var hitStop = 0;              // 借力、撿到稀有晶片的瞬間，畫面頓一下
+  var calm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  // 連續借力不落地，尾巴的顏色一路變：青 → 綠 → 金 → 粉 → 白
+  var COMBO = ['#5ff2ff', '#5ff2ff', '#7dffc8', '#ffe066', '#ff9ae0', '#ffffff'];
+  function comboCol() { return COMBO[Math.min(fx.combo, COMBO.length - 1)]; }
 
   function newFx() {
-    return { parts: [], back: [], springSq: {}, anim: { face: 1, sx: 1, sy: 1, phase: 0, rot: 0, tuck: 0, spinT: -1, spinDur: 0.46, spinTurns: 1 }, ghosts: [], baseY: null, lanyard: null, flash: 0, fade: 0, trail: 0, progShown: null };
+    return { parts: [], back: [], springSq: {}, anim: { face: 1, sx: 1, sy: 1, phase: 0, rot: 0, tuck: 0, spinT: -1, spinDur: 0.46, spinTurns: 1 }, ghosts: [], baseY: null, lanyard: null, flash: 0, flashCol: null, fade: 0, trail: 0, progShown: null, nodePop: {}, combo: 0, glitch: 0, clock: '' };
   }
 
   // ---------- 劇情文字 ----------
@@ -51,7 +60,7 @@
     fan: [['ai', '紅色的東西都別碰。抽風扇尤其不要。']],
     spring: [['ai', '夜市的遮雨棚彈性很好，跳上去試試。']],
     flame: [['ai', '快炒店的爐火有節奏。等火滅了再過。']],
-    tea: [['ai', '偵測到珍珠奶茶。非必要，但蒐集可以提升士氣。']],
+    tea: [['ai', '偵測到流落在外的靈犀晶片。非必要，但每一片都是你熬夜做出來的。']],
     ladder: [['ai', '訊號點一左一右往上排。每借力一次就往另一邊靠，中間的小平台可以喘口氣。']],
     c2go: [['ai', '目標：海景飯店頂樓，午夜前。巷子淹水了，水裡有漏電——別掉下去。'], ['ai', '今晚的風會幫你，也會害你。看風的線條往哪邊飄。']],
     c2well: [['boss', '聽說你到處在找錢？巨塔隨時歡迎你回來——當約聘。'], ['ai', '已讀。不回。']],
@@ -147,7 +156,7 @@
     try { store = cleanStore(JSON.parse(localStorage.getItem(STORE_KEY) || 'null')); } catch (e) { }
   })();
   // 成績只跟同一張地圖比：地圖改版後（例如第一章從 110 段改回 56 段），那一章的最佳成績、最少失誤、
-  // 珍奶和進行中的進度都歸零，累計的遊玩時間與通關次數留著。沒有版本記號的舊紀錄只有第一章算舊地圖。
+  // 晶片和進行中的進度都歸零，累計的遊玩時間與通關次數留著。沒有版本記號的舊紀錄只有第一章算舊地圖。
   function tagOf(lv) { return lv.cps.length + '.' + lv.teas.length + '.' + lv.nodes.length; }
   function fitStore(st) {
     for (var i = 0; i < CHS.length; i++) {
@@ -170,12 +179,14 @@
   // 把這一輪新增的時間與失誤記進累計數字
   var flushT = 0, flushD = 0;
   function flushTotals() {
+    if (testMode) return;
     var r = rec(), dT = Math.max(0, playTime - flushT), dD = Math.max(0, g.deaths - flushD);
     flushT = playTime; flushD = g.deaths;
     r.time += dT; r.deaths += dD; store.total.time += dT; store.total.deaths += dD;
     for (var i = 0; i < g.teaGot.length; i++) if (g.teaGot[i] && r.teas.indexOf(i) < 0) r.teas.push(i);
   }
   function saveProgress() {
+    if (testMode) return;
     var teas = [];
     for (var i = 0; i < g.teaGot.length; i++) if (g.teaGot[i]) teas.push(i);
     flushTotals();
@@ -271,6 +282,8 @@
     else if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
     else if (e.code === 'KeyR' && state === 'play') killPlayer();
     else if (e.code === 'KeyM') toggleMute();
+    else if (testMode && state === 'play' && (e.code === 'BracketLeft' || e.code === 'PageUp')) stepTest(-1);
+    else if (testMode && state === 'play' && (e.code === 'BracketRight' || e.code === 'PageDown')) stepTest(1);
   });
   window.addEventListener('keyup', function (e) { var k = KEYMAP[e.code]; if (k) { keys[k] = false; e.preventDefault(); } });
   window.addEventListener('blur', function () { keys.l = keys.r = keys.jump = false; touch.l = touch.r = touch.jump = false; if (state === 'play') togglePause(); });
@@ -301,15 +314,16 @@
   function show(id, on) { $(id).classList.toggle('show', !!on); }
   function setState(s) {
     state = s;
-    show('title', s === 'title'); if (s !== 'title') show('records', false); show('intro', s === 'intro'); show('pause', s === 'pause'); show('end', s === 'end');
+    show('title', s === 'title'); if (s !== 'title') { show('records', false); show('picker', false); } show('intro', s === 'intro'); show('pause', s === 'pause'); show('end', s === 'end');
     document.body.classList.toggle('playing', s === 'play');
   }
 
   // ---------- 流程 ----------
   var introIdx = 0, typeT = 0;
   function startOrContinue() { if (savedRun()) continueRun(); else newRun(); }
+  function setTest(on) { testMode = on; document.body.classList.toggle('testing', on); $('pQuit').textContent = on ? '結束試玩，回標題' : '存檔並回標題'; }
   function newRun() {
-    Sfx.init(); Sfx.play('ui');
+    Sfx.init(); Sfx.play('ui'); setTest(false);
     rec().run = null; rec().runAt = Date.now(); persist();
     g = Sim.newGame(L); fx = newFx(); playTime = 0; flushT = 0; flushD = 0; msgQ = []; msgCur = null; zonesSeen = {}; lastSec = -1; winT = 0;
     if (L.cpMsg && L.cpMsg[0]) (MSG[L.cpMsg[0]] || []).forEach(function (m) { msgQ.push(m); });
@@ -317,7 +331,7 @@
     introIdx = 0; typeT = 0; setState('intro'); renderIntro();
   }
   function continueRun() {
-    Sfx.init(); Sfx.play('ui');
+    Sfx.init(); Sfx.play('ui'); setTest(false);
     var r = savedRun(); if (!r) { newRun(); return; }
     g = Sim.newGame(L); fx = newFx();
     g.cp = Math.min(r.cp, L.cps.length - 1); g.deaths = r.deaths || 0; g.nextTrig = r.trig || 0; playTime = r.time || 0;
@@ -328,6 +342,37 @@
     snapCam(); beginPlay();
   }
   function beginPlay() { setState('play'); Sfx.music(true); acc = 0; }
+  // ---------- 存檔點選單（試玩用） ----------
+  var pkCh = 0;
+  function levelOf(i) { var c = CHS[i]; return c.L || (c.L = Sim.indexLevel(c.level.build())); }
+  function renderPicker() {
+    var chs = $('pkCh'), grid = $('pkGrid'), lv = levelOf(pkCh), forks = {}, i;
+    chs.textContent = ''; grid.textContent = '';
+    CHS.forEach(function (c, k) {
+      var b = el('button', 'chip' + (k === pkCh ? ' on' : ''), c.name);
+      b.addEventListener('click', function (e) { e.preventDefault(); pkCh = k; renderPicker(); });
+      chs.appendChild(b);
+    });
+    for (i = 0; i < lv.teas.length; i++) if (lv.teas[i].hidden) forks[lv.teas[i].sec] = 1;
+    for (i = 0; i < lv.cps.length; i++) (function (n) {
+      var b = el('button', 'pk' + (forks[n] ? ' fork' : ''), String(n + 1));
+      b.title = forks[n] ? '這一段有隱藏岔路' : '';
+      b.addEventListener('click', function (e) { e.preventDefault(); Sfx.init(); startTest(pkCh, n); });
+      grid.appendChild(b);
+    })(i);
+  }
+  function openPicker() { pkCh = chIdx; renderPicker(); show('picker', true); }
+  function startTest(ch, cp) {
+    if (ch !== chIdx) setChapter(ch);
+    setTest(true);
+    g = Sim.newGame(L); fx = newFx(); playTime = 0; flushT = 0; flushD = 0; msgQ = []; msgCur = null; zoneCard = null; winT = 0; deadT = 0;
+    g.cp = Math.max(0, Math.min(cp, L.cps.length - 1));
+    // 前面段落的劇情訊息不要一次全部跳出來
+    while (g.nextTrig < L.trigs.length && L.trigs[g.nextTrig].x < L.cps[g.cp].x - 60) g.nextTrig++;
+    zonesSeen = {}; for (var z in L.zones) zonesSeen[z] = 1;
+    Sim.respawn(g); lastSec = g.sec; snapCam(); beginPlay();
+  }
+  function stepTest(d) { if (!testMode) return; var n = g.cp + d; if (n < 0 || n >= L.cps.length) return; startTest(chIdx, n); }
   function renderIntro() {
     $('introHead').textContent = INTRO[introIdx][0];
     $('introBody').textContent = ''; typeT = 0;
@@ -349,7 +394,7 @@
     $('btnMute').classList.toggle('off', Sfx.muted); $('pMute').textContent = Sfx.muted ? '聲音：關' : '聲音：開';
   }
   function killPlayer() { if (!g.p.dead && !g.won) { g.p.dead = true; g.deaths++; onDie(); } }
-  function restart() { rec().run = null; rec().runAt = Date.now(); persist(); setState('title'); refreshTitle(); g = Sim.newGame(L); fx = newFx(); snapCam(); Sfx.music(false); }
+  function restart() { setTest(false); rec().run = null; rec().runAt = Date.now(); persist(); setState('title'); refreshTitle(); g = Sim.newGame(L); fx = newFx(); snapCam(); Sfx.music(false); }
   function refreshTitle() {
     var has = !!savedRun(), r = store.ch[chIdx];
     $('tContinue').style.display = has ? '' : 'none';
@@ -359,7 +404,7 @@
     var b = r && r.best;
     $('tBest').textContent = b ? '最佳紀錄　' + fmtTime(b.time) + '　失誤 ' + b.deaths + ' 次' : '';
   }
-  // 遊玩紀錄：通關過的章節才列出珍奶、失誤這些數字
+  // 遊玩紀錄：通關過的章節才列出晶片、失誤這些數字
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function fmtLong(t) { var h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60); return h ? h + ' 小時 ' + m + ' 分' : m ? m + ' 分 ' + Math.floor(t % 60) + ' 秒' : Math.floor(t) + ' 秒'; }
   function fmtDate(ms) { var d = new Date(ms), z = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '/' + z(d.getMonth() + 1) + '/' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()); }
@@ -374,11 +419,11 @@
       if (!r || (!r.clears && !r.time)) card.appendChild(el('p', 'rec-dim', '還沒開始'));
       else if (!r.clears) {
         card.appendChild(el('p', null, (r.run ? '進行中，已自動存檔' : '尚未通關') + '　累計遊玩 ' + fmtLong(r.time)));
-        card.appendChild(el('p', 'rec-dim', '通關之後，這裡會列出時間、失誤與珍奶的完整紀錄。'));
+        card.appendChild(el('p', 'rec-dim', '通關之後，這裡會列出時間、失誤與晶片的完整紀錄。'));
       } else {
         var lv = c.L || (c.L = Sim.indexLevel(c.level.build())), all = 0, hAll = 0, got = 0, hGot = 0;
         for (var k = 0; k < lv.teas.length; k++) { var hd = lv.teas[k].hidden, have = r.teas.indexOf(k) >= 0; if (hd) { hAll++; if (have) hGot++; } else { all++; if (have) got++; } }
-        var rows = [['最佳時間', r.best ? fmtTime(r.best.time) : '—'], ['最少失誤', r.minDeaths == null ? '—' : r.minDeaths + ' 次'], ['通關', r.clears + ' 次'], ['珍奶', got + ' / ' + all], ['隱藏珍奶', hGot + ' / ' + hAll], ['累計遊玩', fmtLong(r.time)], ['累計失誤', r.deaths + ' 次']];
+        var rows = [['最佳時間', r.best ? fmtTime(r.best.time) : '—'], ['最少失誤', r.minDeaths == null ? '—' : r.minDeaths + ' 次'], ['通關', r.clears + ' 次'], ['晶片', got + ' / ' + all], ['稀有晶片', hGot + ' / ' + hAll], ['累計遊玩', fmtLong(r.time)], ['累計失誤', r.deaths + ' 次']];
         var dl = el('dl', 'rec-grid');
         rows.forEach(function (p) { var d = el('div'); d.appendChild(el('dt', null, p[0])); d.appendChild(el('dd', null, p[1])); dl.appendChild(d); });
         card.appendChild(dl);
@@ -389,7 +434,7 @@
     if (store.log.length) {
       var lg = el('div', 'rec-ch'); lg.appendChild(el('h3', null, '最近的通關'));
       store.log.slice(0, 8).forEach(function (e) {
-        lg.appendChild(el('p', 'rec-log', fmtDate(e.t) + '　' + CHS[e.ch].short + '　' + fmtTime(e.time) + '　失誤 ' + e.deaths + '　珍奶 ' + e.teas + (e.hidden ? '（含隱藏 ' + e.hidden + '）' : '')));
+        lg.appendChild(el('p', 'rec-log', fmtDate(e.t) + '　' + CHS[e.ch].short + '　' + fmtTime(e.time) + '　失誤 ' + e.deaths + '　晶片 ' + e.teas + (e.hidden ? '（含稀有 ' + e.hidden + '）' : '')));
       });
       box.appendChild(lg);
     }
@@ -411,6 +456,7 @@
   function clockAt(prog) { var ck = CHS[chIdx].clock, mins = ck[0] + Math.round(prog * ck[1]); mins %= 1440; var h = Math.floor(mins / 60), m = mins % 60; return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m; }
 
   function finish() {
+    if (testMode) { setTest(false); g = Sim.newGame(L); fx = newFx(); snapCam(); setState('title'); refreshTitle(); Sfx.music(false); openPicker(); return; }
     var tt = teaTally(), r = rec(), now = { time: playTime, deaths: g.deaths, teas: g.teaCount, hidden: tt.hGot };
     var better = !r.best || now.time < r.best.time;
     if (better) r.best = now;
@@ -420,7 +466,7 @@
     store.log.unshift({ t: Date.now(), ch: chIdx, time: playTime, deaths: g.deaths, teas: g.teaCount, hidden: tt.hGot }); store.log.length = Math.min(store.log.length, 20);
     persist();
     var rank = g.deaths <= 10 ? '準時下班傳說' : g.deaths <= 40 ? '屋頂通勤達人' : g.deaths <= 100 ? '責任制倖存者' : '不屈的社畜';
-    $('eTime').textContent = fmtTime(playTime); $('eDeaths').textContent = g.deaths; $('eTeas').textContent = tt.got + ' / ' + tt.all + '　隱藏 ' + tt.hGot + ' / ' + tt.hAll;
+    $('eTime').textContent = fmtTime(playTime); $('eDeaths').textContent = g.deaths; $('eTeas').textContent = tt.got + ' / ' + tt.all + '　稀有 ' + tt.hGot + ' / ' + tt.hAll;
     $('eRank').textContent = rank; $('eNew').style.display = better ? '' : 'none';
     var en = CHS[chIdx].end; $('eHead').textContent = en[0]; $('eStory').textContent = en[1]; $('eNext').textContent = en[2];
     $('eNextBtn').style.display = chIdx + 1 < CHS.length ? '' : 'none';
@@ -438,12 +484,21 @@
   function dust(x, y, n, dir) {
     for (var i = 0; i < n; i++) spawn(fx.back, { x: x + (Math.random() - 0.5) * 16, y: y - 2, vx: (Math.random() - 0.5) * 120 + (dir || 0) * 60, vy: -Math.random() * 70, g: 120, life: 0.35 + Math.random() * 0.2, max: 0.55, r: 5 + Math.random() * 4, col: 'rgba(200,212,240,0.55)', shrink: true });
   }
+  // 往外噴的光絲
+  function sparks(x, y, n, col, speed, life) {
+    for (var i = 0; i < n; i++) {
+      var a = Math.random() * Art.TAU, sp = speed * (0.55 + Math.random() * 0.6);
+      spawn(fx.parts, { kind: 'spark', x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, g: 0, life: life * (0.6 + Math.random() * 0.5), max: life, r: 2.4, col: col });
+    }
+  }
+  function ring(x, y, r, grow, col, life) { spawn(fx.parts, { kind: 'ring', x: x, y: y, vx: 0, vy: 0, g: 0, life: life, max: life, r: r, grow: grow, col: col }); }
   function floatText(x, y, text, col, size) { spawn(fx.parts, { kind: 'text', x: x, y: y, vx: 0, vy: -46, g: 0, life: 1.3, max: 1.3, r: size || 22, col: col, text: text }); }
   var _np = { x: 0, y: 0 };
 
   function onDie() {
     var p = g.p;
-    Sfx.play('die'); cam.shake = 14; fx.flash = 0.6; deadT = 0;
+    Sfx.play('die'); cam.shake = 14; fx.flash = 0.45; fx.flashCol = null; deadT = 0; fx.combo = 0; if (!calm) fx.glitch = 0.3; hitStop = 0.05;
+    sparks(p.x, p.y - 26, 14, '#ff5a7a', 620, 0.3);
     burst(p.x, p.y - 26, 26, '#5ff2ff', 420, 0.7, 7, true); burst(p.x, p.y - 26, 12, '#ffffff', 300, 0.5, 5, true);
     spawn(fx.parts, { kind: 'ring', x: p.x, y: p.y - 26, vx: 0, vy: 0, g: 0, life: 0.45, max: 0.45, r: 8, grow: 90, col: '#5ff2ff' });
   }
@@ -456,27 +511,38 @@
     for (var i = 0; i < ev.length; i++) {
       var e = ev[i];
       if (e === 'jump') { Sfx.play('jump'); dust(p.x, p.y, 5, -p.face); a.sx = 0.82; a.sy = 1.2; }
-      else if (e === 'land') { Sfx.play('land'); dust(p.x, p.y, 6, 0); a.sx = 1.2; a.sy = 0.8; }
+      else if (e === 'land') {
+        if (fx.combo >= 3) { // 連續借力三次以上才落地：落地有一圈震波
+          Sfx.play('landBig'); dust(p.x, p.y, 16, 0); ring(p.x, p.y - 4, 10, 90 + fx.combo * 14, comboCol(), 0.45); sparks(p.x, p.y - 4, 8 + fx.combo * 2, comboCol(), 420, 0.3); cam.shake = Math.max(cam.shake, 5); a.sx = 1.32; a.sy = 0.7;
+        } else { Sfx.play('land'); dust(p.x, p.y, 6, 0); a.sx = 1.2; a.sy = 0.8; }
+        fx.combo = 0;
+      }
       else if (e === 'node') {
-        var n = L.nodes[ev[++i]]; Sim.posOf(n, g.t, _np);
+        var ni = ev[++i], n = L.nodes[ni]; Sim.posOf(n, g.t, _np);
         var col = Art.COL[n.type];
         Sfx.play(n.type === 'boost' ? 'boost' : 'node');
-        spawn(fx.parts, { kind: 'ring', x: _np.x, y: _np.y, vx: 0, vy: 0, g: 0, life: 0.4, max: 0.4, r: 14, grow: 70, col: col });
+        fx.combo++; fx.nodePop[ni] = 1;
+        var cc = comboCol(), cb = Math.min(fx.combo, 6);
+        ring(_np.x, _np.y, 14, 70 + cb * 12, col, 0.4); if (fx.combo >= 3) ring(_np.x, _np.y, 6, 120 + cb * 14, cc, 0.5);
         burst(_np.x, _np.y, n.type === 'once' ? 16 : 9, col, 300, 0.5, 6, true);
-        a.sx = 0.84; a.sy = 1.18; fx.trail = n.type === 'boost' ? 0.6 : 0.3; fx.flash = Math.max(fx.flash, 0.12);
+        sparks(_np.x, _np.y, 7 + cb * 2, fx.combo >= 3 ? cc : col, 560 + cb * 40, 0.26);
+        hitStop = n.type === 'boost' ? 0.07 : 0.04; cam.punch = Math.min(0.06, 0.026 + cb * 0.005);
+        a.sx = 0.84; a.sy = 1.18; fx.trail = n.type === 'boost' ? 0.7 : 0.45; fx.flash = Math.max(fx.flash, 0.1); if (fx.flash <= 0.1) fx.flashCol = null;
         if (n.type === 'boost') flip(2, 0.6); else flip(1, 0.46);
       }
       else if (e === 'spring') { var k = ev[++i]; fx.springSq[k] = 1; Sfx.play('spring'); a.sx = 0.8; a.sy = 1.25; dust(p.x, p.y, 4, 0); flip(1, 0.7); }
       else if (e === 'crumble') { ++i; Sfx.play('crumble'); }
       else if (e === 'die') onDie();
       else if (e === 'cp') {
-        var ci = ev[++i], c = L.cps[ci]; Sfx.play('cp'); floatText(c.x, c.y - 120, '打卡成功，已存檔', '#5ff2ff', 24); burst(c.x, c.y - 80, 14, '#5ff2ff', 240, 0.6, 6, true); saveProgress();
+        var ci = ev[++i], c = L.cps[ci]; Sfx.play('cp'); ring(c.x, c.y - 80, 12, 130, '#5ff2ff', 0.5); for (var up = 0; up < 14; up++) spawn(fx.parts, { kind: 'spark', x: c.x + (Math.random() - 0.5) * 30, y: c.y - 90, vx: (Math.random() - 0.5) * 60, vy: -360 - Math.random() * 420, g: 0, life: 0.5, max: 0.5, r: 2.4, col: '#5ff2ff' }); floatText(c.x, c.y - 120, testMode ? '第 ' + (ci + 1) + ' 段' : '打卡成功，已存檔', '#5ff2ff', 24); burst(c.x, c.y - 80, 14, '#5ff2ff', 240, 0.6, 6, true); saveProgress();
         if (L.cpMsg && L.cpMsg[ci]) (MSG[L.cpMsg[ci]] || []).forEach(function (m) { msgQ.push(m); });
       }
       else if (e === 'tea') {
-        var t = L.teas[ev[++i]]; Sfx.play('tea');
-        if (t.hidden) { floatText(t.x, t.y - 34, '找到隱藏珍奶！', '#ffe08a', 28); burst(t.x, t.y, 30, '#ffe08a', 340, 0.9, 7, true); fx.flash = Math.max(fx.flash || 0, 0.5); }
-        else { floatText(t.x, t.y - 30, '珍奶 +1', '#ffd9a0', 22); burst(t.x, t.y, 12, '#ffd9a0', 220, 0.6, 6, true); }
+        var t = L.teas[ev[++i]];
+        if (t.hidden) { // 稀有晶片：金光、頓一下、一圈一圈往外散
+          Sfx.play('rare'); floatText(t.x, t.y - 44, '稀有晶片！', '#ffe08a', 30); burst(t.x, t.y, 34, '#ffd45a', 380, 1.0, 7, true); sparks(t.x, t.y, 26, '#fff2b0', 760, 0.45);
+          ring(t.x, t.y, 12, 150, '#ffd45a', 0.6); ring(t.x, t.y, 6, 260, '#fff2b0', 0.8); fx.flash = 0.55; fx.flashCol = '255,214,110'; hitStop = 0.14; cam.punch = 0.06;
+        } else { Sfx.play('tea'); floatText(t.x, t.y - 30, '晶片 +1', '#dfeaff', 22); burst(t.x, t.y, 12, '#cfe0ff', 240, 0.6, 6, true); sparks(t.x, t.y, 8, '#5ff2ff', 460, 0.28); ring(t.x, t.y, 8, 60, '#dfeaff', 0.35); }
       }
       else if (e === 'msg') { var list = MSG[ev[++i]] || []; for (var q = 0; q < list.length; q++) msgQ.push(list[q]); }
       else if (e === 'win') { Sfx.play('win'); winT = 0.001; burst(p.x, p.y - 30, 40, '#ffd27a', 460, 1.2, 8, true); }
@@ -528,10 +594,10 @@
       else {
         a.rot = a.spinTurns * Art.TAU * (1 - Math.pow(1 - su, 1.7));
         a.tuck = Math.min(1, Math.sin(su * Math.PI) * 1.8);
-        if (g.frame % 3 === 0 && fx.ghosts.length < 12) fx.ghosts.push({ x: p.x, y: p.y, rot: a.rot, face: p.face, life: 0.22, max: 0.22 });
+        if (g.frame % 3 === 0 && fx.ghosts.length < 12) fx.ghosts.push({ x: p.x, y: p.y, rot: a.rot, face: p.face, life: 0.22 + Math.min(fx.combo, 5) * 0.03, max: 0.22 + Math.min(fx.combo, 5) * 0.03, col: comboCol() });
       }
     }
-    if (fx.trail > 0 && !p.dead) { fx.trail -= DT; spawn(fx.back, { x: p.x + (Math.random() - 0.5) * 14, y: p.y - 10 - Math.random() * 36, vx: 0, vy: 0, g: 0, life: 0.3, max: 0.3, r: 7, col: '#5ff2ff', shrink: true, add: true }); }
+    if (fx.trail > 0 && !p.dead) { fx.trail -= DT; spawn(fx.back, { x: p.x + (Math.random() - 0.5) * 14, y: p.y - 10 - Math.random() * 36, vx: 0, vy: 0, g: 0, life: 0.3, max: 0.3, r: 7 + Math.min(fx.combo, 5), col: comboCol(), shrink: true, add: true }); }
     if (p.ground && Math.abs(p.vx) > 250 && g.frame % 9 === 0) dust(p.x - p.face * 8, p.y, 1, -p.face);
 
     // 掛繩
@@ -574,6 +640,7 @@
       cam.y += (cam.ty - cam.y) * 0.12;
     }
     if (cam.shake > 0) cam.shake = Math.max(0, cam.shake - DT * 40);
+    if (p.ground && !p.dead) fx.combo = 0;
 
     // 進入新區域
     if (g.sec !== lastSec) {
@@ -598,6 +665,9 @@
     for (var gi = fx.ghosts.length - 1; gi >= 0; gi--) { fx.ghosts[gi].life -= dt; if (fx.ghosts[gi].life <= 0) fx.ghosts.splice(gi, 1); }
     for (var k in fx.springSq) { fx.springSq[k] -= dt * 4; if (fx.springSq[k] <= 0) delete fx.springSq[k]; }
     if (fx.flash > 0) fx.flash = Math.max(0, fx.flash - dt * 3);
+    if (fx.glitch > 0) fx.glitch = Math.max(0, fx.glitch - dt);
+    if (cam.punch > 0) cam.punch = Math.max(0, cam.punch - dt * 0.3);
+    for (var np in fx.nodePop) { fx.nodePop[np] -= dt * 4.5; if (fx.nodePop[np] <= 0) delete fx.nodePop[np]; }
     // 訊息佇列
     if (state === 'play') {
       if (msgCur) { msgCur.t += dt; if (msgCur.t > msgCur.dur) msgCur = null; }
@@ -612,7 +682,7 @@
   }
 
   // ---------- 畫面上的資訊（HUD） ----------
-  // 珍奶分成一般的和藏起來的
+  // 晶片分成一般的和藏起來的稀有款
   function teaTally() {
     var o = { got: 0, all: 0, hGot: 0, hAll: 0 };
     for (var i = 0; i < L.teas.length; i++) {
@@ -621,7 +691,7 @@
     }
     return o;
   }
-  // 遊玩中只顯示劇情訊息和區域標題；進度、珍奶、失誤都等整章跑完才在結算畫面公布
+  // 遊玩中只顯示劇情訊息和區域標題；進度、晶片、失誤都等整章跑完才在結算畫面公布
   function hud() {
     var W = Art.W, c = ctx, i;
     c.textBaseline = 'middle'; c.textAlign = 'left';
@@ -642,6 +712,14 @@
       for (i = 0; i < lines.length; i++) c.fillText(lines[i], cx + 82, cy + 54 + i * 30);
       c.globalAlpha = 1;
     }
+    // 試玩模式：標出現在是第幾章第幾段，回報時直接講這個編號
+    if (testMode) {
+      var tl = '試玩　' + CHS[chIdx].name.replace('　', ' ') + '　第 ' + (g.cp + 1) + ' / ' + L.cps.length + ' 段';
+      c.font = '700 17px ' + Art.SANS; var tw = c.measureText(tl).width + 28;
+      c.fillStyle = 'rgba(10,13,36,0.82)'; Art.rr(c, 16, 16, tw, 36, 8); c.fill();
+      c.strokeStyle = 'rgba(255,200,80,0.9)'; c.lineWidth = 1.5; Art.rr(c, 16, 16, tw, 36, 8); c.stroke();
+      c.fillStyle = '#ffd98a'; c.textAlign = 'left'; c.fillText(tl, 30, 35);
+    }
     // 區域標題
     if (zoneCard) {
       var t = zoneCard.t, za = Math.min(1, t / 0.6, (3.6 - t) / 0.8), y = Art.H * 0.44;
@@ -660,7 +738,22 @@
     if (cam.shake > 0) { sx = (Math.random() - 0.5) * cam.shake; sy = (Math.random() - 0.5) * cam.shake; }
     var c = { x: Math.round(cam.x + sx), y: Math.round(cam.y + sy) };
     if (state === 'title' || state === 'intro') { c.x = Math.round((L.maze ? 30 : -520) + Math.sin(time * 0.1) * 40); c.y = L.maze ? -300 - Art.H * 0.6 : -Art.H * 0.66; }
+    fx.clock = L.maze ? '' : clockAt(Art.clamp(g.p.x / L.width, 0, 1));
+    // 借力的瞬間鏡頭往前頂一下
+    var z = calm ? 1 : 1 + (cam.punch || 0);
+    if (z > 1) ctx.setTransform(scale * z, 0, 0, scale * z, -cv.width * (z - 1) / 2, -cv.height * (z - 1) / 2);
     Art.world(g, c, fx, time);
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    if (fx.glitch > 0) { // 出局的瞬間畫面錯位
+      var ga = fx.glitch / 0.3;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      for (var gk = 0; gk < 7; gk++) { var gy = Math.random() * cv.height, gh = 5 + Math.random() * cv.height * 0.07, gx = (Math.random() - 0.5) * 70 * ga * scale; ctx.drawImage(cv, 0, gy, cv.width, gh, gx, gy, cv.width, gh); }
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = 'rgba(255,40,120,' + 0.1 * ga + ')'; ctx.fillRect(0, Math.random() * cv.height, cv.width, cv.height * 0.12);
+      ctx.fillStyle = 'rgba(40,230,255,' + 0.08 * ga + ')'; ctx.fillRect(0, Math.random() * cv.height, cv.width, cv.height * 0.08);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    }
     if (state === 'play' || state === 'pause') hud();
     if (fx.fade > 0) { ctx.fillStyle = 'rgba(6,8,26,' + fx.fade + ')'; ctx.fillRect(0, 0, Art.W, Art.H); }
     if (g.won && winT > 1.2) { ctx.fillStyle = 'rgba(255,236,200,' + Math.min(1, (winT - 1.2)) * 0.9 + ')'; ctx.fillRect(0, 0, Art.W, Art.H); }
@@ -671,10 +764,13 @@
     var dt = Math.min(0.1, (now - last) / 1000 || 0); last = now; time += dt;
     frameAvg += (dt - frameAvg) * 0.05;
     if (state === 'play' && frameAvg > 0.024) { slowT += dt; if (slowT > 2 && quality > 0.5) { quality -= 0.15; slowT = 0; frameAvg = 1 / 60; resize(); } } else slowT = 0;
-    if (state === 'play') {
-      acc += dt; var n = 0;
-      while (acc >= Sim.DT && n < 5) { stepGame(); acc -= Sim.DT; n++; }
-      if (n === 5) acc = 0;
+    if (state === 'play' && !frozen) {
+      if (hitStop > 0) hitStop -= dt;
+      else {
+        acc += dt; var n = 0;
+        while (acc >= Sim.DT && n < 5 && hitStop <= 0) { stepGame(); acc -= Sim.DT; n++; }
+        if (n === 5) acc = 0;
+      }
     }
     updateFx(dt);
     render();
@@ -687,7 +783,11 @@
   $('intro').addEventListener('click', function (e) { if (e.target.id !== 'introNext') nextIntro(); });
   tap('btnPause', togglePause); tap('btnMute', toggleMute);
   tap('pResume', togglePause); tap('pRetry', function () { togglePause(); killPlayer(); });
-  tap('pMute', toggleMute); tap('pQuit', function () { saveProgress(); setState('title'); refreshTitle(); Sfx.music(false); });
+  tap('pMute', toggleMute); tap('pQuit', function () { saveProgress(); if (testMode) { setTest(false); g = Sim.newGame(L); fx = newFx(); snapCam(); } setState('title'); refreshTitle(); Sfx.music(false); });
+  tap('tTest', openPicker); tap('pkClose', function () { show('picker', false); });
+  tap('pPrev', function () { stepTest(-1); }); tap('pNext', function () { stepTest(1); });
+  tap('pPick', function () { setTest(false); g = Sim.newGame(L); fx = newFx(); snapCam(); setState('title'); refreshTitle(); Sfx.music(false); openPicker(); });
+  if (testOK) $('tTest').style.display = '';
   tap('eAgain', restart);
   tap('eNextBtn', function () { setChapter(chIdx + 1); });
   tap('tRecords', function () { renderRecords(); show('records', true); });
@@ -703,6 +803,7 @@
 
   // 切到別的分頁、關掉頁面時也存一次
   document.addEventListener('visibilitychange', function () { if (document.hidden && (state === 'play' || state === 'pause') && !g.won) saveProgress(); });
+  // 試玩中切走分頁會自動暫停，暫停選單裡可以換段
   window.addEventListener('pagehide', function () { if ((state === 'play' || state === 'pause') && !g.won) saveProgress(); });
 
   bindPad(); resize(); refreshTitle(); setState('title');
@@ -713,6 +814,8 @@
   // 測試用
   window.FLIP = {
     get g() { return g; }, get L() { return L; }, get store() { return store; }, get cloud() { return cloud.state; }, win: function () { g.won = true; winT = 3; finish(); }, chapter: setChapter, state: function () { return state; },
+    test: startTest,
+    peek: function (x, y) { frozen = true; g.p.x = x; g.p.y = y; g.p.vx = g.p.vy = 0; g.p.dead = false; snapCam(); render(); }, unfreeze: function () { frozen = false; },
     warp: function (i) { g.cp = i; Sim.respawn(g); snapCam(); if (state !== 'play') beginPlay(); },
     // 手動推進 n 格（自動測試用，不靠瀏覽器的畫面更新）
     advance: function (n, inp) { if (inp) { keys.l = !!inp.l; keys.r = !!inp.r; keys.jump = !!inp.jump; } for (var i = 0; i < n; i++) { stepGame(); time += Sim.DT; updateFx(Sim.DT); } render(); },
