@@ -894,6 +894,7 @@
     if (cam.shake > 0) { sx = (Math.random() - 0.5) * cam.shake; sy = (Math.random() - 0.5) * cam.shake; }
     var c = { x: Math.round(cam.x + sx), y: Math.round(cam.y + sy) };
     if (state === 'title' || state === 'intro') { c.x = Math.round((L.maze ? 30 : -520) + Math.sin(time * 0.1) * 40); c.y = L.maze ? -300 - Art.H * 0.6 : -Art.H * 0.66; }
+    fx.show = state === 'title' || state === 'intro'; // 標題與開場：背景維持全亮當門面，遊玩中才壓暗
     fx.clock = L.maze ? '' : clockAt(Art.clamp(g.p.x / L.width, 0, 1));
     // 借力的瞬間鏡頭往前頂一下
     var z = calm ? 1 : 1 + (cam.punch || 0);

@@ -58,7 +58,7 @@ var Art = (function () {
   // ---------- 整張畫面的光暈：把很亮的地方抽出來、縮小弄糊、再疊回畫面上 ----------
   // 霓虹、亮著的窗、訊號點會自己暈開，不用每個東西各自畫光圈。網址加 ?nofx 可以關掉來比較。
   var POST = true, bA = null, bB = null;
-  var FXO = { bloom: true, grain: true, bokeh: true, tint: true, holo: true, fore: true };
+  var FXO = { dim: ['rgb(146,142,180)', 'rgba(14,12,44,0.32)'], bloom: true, grain: true, bokeh: true, tint: true, holo: true, fore: true };
   try { if (/[?&#]nofx\b/.test(location.search + location.hash)) POST = false; } catch (e) { }
   function bloom() {
     if (!POST || !FXO.bloom) return;
@@ -283,7 +283,7 @@ var Art = (function () {
       d = 0.5 + hash(i, 62) * 0.9;
       x = ((hash(i, 61) * sp - cam.x * d + time * (5 + hash(i, 63) * 9)) % sp + sp) % sp - 200;
       y = ((hash(i, 64) * sv - cam.y * d * 0.6 - time * 4) % sv + sv) % sv - 150; r = 22 + hash(i, 65) * 58;
-      ctx.globalAlpha = 0.075 + 0.045 * Math.sin(time * 0.8 + i * 1.7);
+      ctx.globalAlpha = (0.075 + 0.045 * Math.sin(time * 0.8 + i * 1.7)) * (curFx && curFx.show ? 1 : 0.4); // 遊玩中調淡，不跟機關搶
       ctx.drawImage(bokSprite(BOK[i % 4]), x - r, y - r, r * 2, r * 2);
     }
     ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
@@ -435,7 +435,7 @@ var Art = (function () {
       x0 += w + 90 + Math.floor(hash(i, 94) * 260); i++;
     }
     g.fillRect(0, 164, TW, 6);
-    g = q2d(fg); g.drawImage(fgm, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#7a68e0'; g.fillRect(0, 0, TW, 170); // 上緣一圈被天空照亮的邊
+    g = q2d(fg); g.drawImage(fgm, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#3f3588'; g.fillRect(0, 0, TW, 170); // 上緣一圈很淡的邊（太亮會像可以踩的東西）
     g.globalCompositeOperation = 'source-over'; var fd = q2d(fgm); fd.globalCompositeOperation = 'source-in'; fd.fillStyle = '#08051e'; fd.fillRect(0, 0, TW, 170);
     g.drawImage(fgm, 0, 2.5);
     // 格狀章節：畫面兩側的近景剪影（戶外是樓的轉角、陽台、冷氣；室內是柱子、成束的管線、閥門），上下可以接起來
@@ -461,7 +461,7 @@ var Art = (function () {
         q.fillRect(62, 330, 60, 5); q.fillRect(112, 330, 5, 14); q.fillRect(96, 344, 36, 84);
         q.fillRect(62, 500, 78, 4);
       }
-      var z = q2d(a); z.drawImage(bq, 0, 0); z.globalCompositeOperation = 'source-in'; z.fillStyle = 'rgba(180,165,255,0.6)'; z.fillRect(0, 0, 170, 900); z.globalCompositeOperation = 'source-over';
+      var z = q2d(a); z.drawImage(bq, 0, 0); z.globalCompositeOperation = 'source-in'; z.fillStyle = 'rgba(180,165,255,0.22)'; z.fillRect(0, 0, 170, 900); z.globalCompositeOperation = 'source-over';
       q.globalCompositeOperation = 'source-in'; q.fillStyle = '#07051c'; q.fillRect(0, 0, 170, 900);
       z.drawImage(bq, -2.5, 0); return a;
     }
@@ -719,6 +719,11 @@ var Art = (function () {
       for (wy = y + 12; wy < bot; wy += 90) { ctx.moveTo(x + 6, wy); ctx.lineTo(x + w - 6, wy + 90); ctx.moveTo(x + w - 6, wy); ctx.lineTo(x + 6, wy + 90); ctx.moveTo(x, wy); ctx.lineTo(x + w, wy); }
       ctx.moveTo(x + 6, y + 12); ctx.lineTo(x + 6, bot); ctx.moveTo(x + w - 6, y + 12); ctx.lineTo(x + w - 6, bot);
       ctx.stroke();
+    }
+    // 樓身的窗戶也收暗一點：能踩的只有屋頂那一條，下面的牆面不要搶
+    if (vx1 > vx0 && !(curFx && curFx.show)) {
+      var fd = ctx.createLinearGradient(0, y + 14, 0, y + 90); fd.addColorStop(0, 'rgba(12,9,38,0.12)'); fd.addColorStop(1, 'rgba(12,9,38,0.46)');
+      ctx.fillStyle = fd; ctx.fillRect(vx0, y + 14, vx1 - vx0, bot - y);
     }
     // 樓層之間的霓虹燈帶（上面一條亮的、下面一條橘的），整棟樓的輪廓靠它撐起來
     if (k.neon && w >= 200 && vx1 > vx0) {
@@ -1731,17 +1736,6 @@ var Art = (function () {
         ctx.fillStyle = 'rgba(255,225,150,0.85)'; ctx.font = '700 26px ' + MONO; ctx.fillText(L.ch === 6 ? 'LINGXI  ·  IPO  09:00' : 'GT TECH  ·  AI LAUNCH  09:00', x + 750, y + 560);
         ctx.fillStyle = 'rgba(8,8,40,0.2)'; for (q = 0; q < 40; q++) ctx.fillRect(x + 380, y + 300 + q * 7 + ((time * 10) % 7), 740, 2);
       }
-      // 往下走的格子：牆上一排往下流動的箭頭，告訴你路在下面
-      var dr = L.dirs && L.dirs[c + ',' + r];
-      if (dr && L.ch >= 4 && (dr.out === 'B' || dr['in'] === 'T')) {
-        ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = 6;
-        for (k = 0; k < 5; k++) {
-          var af = (time * 0.7 + k * 0.2) % 1, ay = y + 150 + k * 150 + af * 40, aa = 0.2 + 0.36 * Math.max(0, Math.sin((time * 2.4 - k * 0.9)));
-          if (dr.out !== 'B' && k > 2) break;
-          ctx.strokeStyle = 'rgba(200,255,90,' + aa + ')';
-          for (q = -1; q <= 1; q += 2) { px = x + 750 + q * 400; ctx.beginPath(); ctx.moveTo(px - 28, ay); ctx.lineTo(px, ay + 28); ctx.lineTo(px + 28, ay); ctx.stroke(); }
-        }
-      }
       ctx.restore();
     }
     // 快要走到的格子先畫好。一格背景要畫十幾毫秒，走進新區域那一刻如果同時要畫兩三張就會卡一下；
@@ -1762,6 +1756,37 @@ var Art = (function () {
         break pre;
       }
     }
+  }
+
+  // 往下走的箭頭是路標、不是背景：背景壓暗之後才畫，才不會跟著變暗
+  function drawDownArrows(L, cam, time) {
+    var CWd = 1500, CHt = 900, k, q, px;
+    if (L.ch < 4) return;
+    var c0 = Math.floor(cam.x / CWd), c1 = Math.floor((cam.x + W) / CWd), r0 = Math.floor(-(cam.y + H) / CHt), r1 = Math.floor(-cam.y / CHt);
+    for (var c = c0; c <= c1; c++) for (var r = r0; r <= r1; r++) {
+      if (!L.cells[c + ',' + r]) continue;
+      var x = c * CWd - cam.x, y = -(r + 1) * CHt - cam.y;
+      ctx.save(); ctx.beginPath(); ctx.rect(x, y, CWd, CHt); ctx.clip();
+      // 往下走的格子：牆上一排往下流動的箭頭，告訴你路在下面
+      var dr = L.dirs && L.dirs[c + ',' + r];
+      if (dr && L.ch >= 4 && (dr.out === 'B' || dr['in'] === 'T')) {
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = 6;
+        for (k = 0; k < 5; k++) {
+          var af = (time * 0.7 + k * 0.2) % 1, ay = y + 150 + k * 150 + af * 40, aa = 0.2 + 0.36 * Math.max(0, Math.sin((time * 2.4 - k * 0.9)));
+          if (dr.out !== 'B' && k > 2) break;
+          ctx.strokeStyle = 'rgba(200,255,90,' + aa + ')';
+          for (q = -1; q <= 1; q += 2) { px = x + 750 + q * 400; ctx.beginPath(); ctx.moveTo(px - 28, ay); ctx.lineTo(px, ay + 28); ctx.lineTo(px + 28, ay); ctx.stroke(); }
+        }
+      }
+      ctx.restore();
+    }
+  }
+  // 背景退到後面去：先整片乘暗（越亮的窗戶、店面、招牌壓得越多），再蓋一層薄薄的夜色把對比收小。
+  // 之後才畫平台、機關、訊號點和主角，所以畫面上最亮的東西一定是跟路線有關的。標題畫面（fx.show）不壓。
+  function veil() {
+    var d = FXO.dim; if (!d) return;
+    ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = d[0]; ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = d[1]; ctx.fillRect(0, 0, W, H);
   }
 
   // 第一章：招牌後面的大樓。外牆比能站的屋頂暗很多、沒有亮邊，一看就知道是背景；招牌用側架鎖在這面牆上
@@ -3097,7 +3122,9 @@ var Art = (function () {
     curL = L; curG = g; curT = time; curFx = fx;
     if (warmL !== L) { warmL = L; warmLevel(L); }
     drawSky(cam, prog, time, fx.baseY, L.rain);
-    if (L.maze) { drawMazeBack(L, cam, time); drawHoleArrows(L, cam, time); } else drawSlabs(L, cam);
+    if (L.maze) drawMazeBack(L, cam, time); else drawSlabs(L, cam);
+    if (!fx.show) veil();
+    if (L.maze) { drawDownArrows(L, cam, time); drawHoleArrows(L, cam, time); }
     var c0 = Math.floor((cam.x - 700) / Sim.COL), c1 = Math.floor((cam.x + W + 700) / Sim.COL);
     var seen = fx._seen || (fx._seen = {}), stamp = 0;
     // 同一個物件可能登記在好幾個分格裡，每一輪只畫一次
