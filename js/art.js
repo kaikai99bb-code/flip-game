@@ -7,6 +7,9 @@ var Art = (function () {
   var SERIF = DISP + ',"Noto Serif TC","Songti TC","PMingLiU","MingLiU",serif';
   var SANS = '"Noto Sans TC","PingFang TC","Microsoft JhengHei","Heiti TC",sans-serif';
   var MONO = '"Chakra Petch","Consolas","Menlo","Courier New",monospace';
+  // 畫在背景裡、但不在招牌清單裡的字（開場一起載好、暖好，進新區域才不會卡）
+  var WARM_DISP = '王經理陳同事小腦城第一二三四五六章最終加班夜颱風玻璃帷幕發表會量產前翻身通訊行水電自助餐便當媽舖藥局機車髮廳飯店檳榔熱炒麻將鹹酥雞卡拉牛肉麵網咖手維修豆漿彩券器改衣服排骨珍珠奶茶影印冰果室未眠旅社滷味五金搖飲攤洗施工中鍋貼剉花線頂樓酒吧海景研媒體區展示來館科技黃光天道擴散蝕刻薄膜交易直播報到處後台作證務控制驗管段試玩';
+  var WARM_SANS = '報名截止現在時間已讀回我開會收到請嗎很急改一下加班樓機房證據這裡主舞台發表始產線入口光罩送達再版敲鐘上市號攤位無人機雲端全像量子晶片器？　';
   var SIGNF = DISP + ',"Noto Sans TC","PingFang TC","Microsoft JhengHei","Heiti TC",sans-serif';
 
   var COL = {
@@ -33,7 +36,7 @@ var Art = (function () {
   function glowSprite(color) {
     if (glows[color]) return glows[color];
     var c = document.createElement('canvas'); c.width = c.height = 128;
-    var g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    var g = q2d(c), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
     gr.addColorStop(0, color); gr.addColorStop(0.25, color); gr.addColorStop(1, 'rgba(0,0,0,0)');
     g.globalAlpha = 1; g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
     // 中心往外淡出
@@ -66,7 +69,7 @@ var Art = (function () {
       bA = document.createElement('canvas'); bA.width = cw; bA.height = chh;
       bB = document.createElement('canvas'); bB.width = cw; bB.height = chh;
     }
-    var a = bA.getContext('2d'), b = bB.getContext('2d');
+    var a = q2d(bA), b = q2d(bB);
     // 縮小時平滑品質一定要用 low：用 medium 的話瀏覽器每一格都要替整張主畫面重建一套縮圖，實測一格多花將近十毫秒（60 格掉到 30 幾格）
     a.globalCompositeOperation = 'copy'; a.imageSmoothingQuality = 'low'; a.drawImage(cv, 0, 0, w, h);
     a.globalCompositeOperation = 'multiply'; a.drawImage(cv, 0, 0, w, h); a.drawImage(cv, 0, 0, w, h); a.drawImage(cv, 0, 0, w, h); // 主畫面再乘三次：暗的地方歸零，只剩真的很亮的（不拿暫存圖自己乘自己，那樣每次都要先複製一份）
@@ -121,27 +124,87 @@ var Art = (function () {
   // 貼在第一章大樓牆面上的筆觸（可以平鋪）、整個畫面最上面的顆粒
   var texPat = null, grainPat = null;
   function patterns() {
-    var c = document.createElement('canvas'); c.width = c.height = 512; handPass(c.getContext('2d'), 512, 512, 7.7, 1, true); texPat = ctx.createPattern(c, 'repeat');
-    c = document.createElement('canvas'); c.width = c.height = 200; var q = c.getContext('2d'), im = q.createImageData(200, 200), d = im.data, i, v;
+    var c = document.createElement('canvas'); c.width = c.height = 512; handPass(q2d(c), 512, 512, 7.7, 1, true); texPat = ctx.createPattern(c, 'repeat');
+    c = document.createElement('canvas'); c.width = c.height = 200; var q = q2d(c), im = q.createImageData(200, 200), d = im.data, i, v;
     for (i = 0; i < d.length; i += 4) { v = Math.random(); d[i] = d[i + 1] = d[i + 2] = v > 0.62 ? 255 : 0; d[i + 3] = Math.round(Math.abs(v - 0.62) * (v > 0.62 ? 46 : 34)); }
     q.putImageData(im, 0, 0); grainPat = ctx.createPattern(c, 'repeat');
   }
   // 招牌字：窄長的字拉寬成招牌常見的方正字。霓虹字有暈、有白色的芯，外加一點紅藍錯位；燈箱是深色字
+  // 加粗的字：同一個字往上下左右各偏一點再畫一次。（原本用描邊，顯示卡要一筆一筆算筆畫外框，
+  // 一格背景有八十幾個字，新背景第一次出現就卡好幾十毫秒；這樣畫看起來一樣、快很多。）
+  function boldText(g, t, d) { g.fillText(t, -d, 0); g.fillText(t, d, 0); g.fillText(t, 0, -d); g.fillText(t, 0, d); g.fillText(t, 0, 0); }
+  // 招牌字的小圖：背景裡每一塊招牌的字都有自己的大小和歪斜角度，顯示卡得替每一個字重新算一次字形，
+  // 一格背景兩百多個字，新背景第一次出現就要算好幾十毫秒。所以每個字先畫成一張小圖（整場只算一次），
+  // 畫背景時用貼的——貼圖不管放大縮小、歪幾度都很快。只用在預先畫好的背景裡（那裡解析度本來就低，小圖夠清楚）。
+  var GEM = 40, gsp = {}, gspN = 0, gspTint = 0, gspSpace = 0, cellText = false;
+  // 四種小圖，開場暖機時每個字各做一次（要算字形的只有這一次）：
+  //   B 燈箱上的深色字　N 霓虹字的字身（白）　G 霓虹字的光暈（白，模糊的，存小一點就夠）　C 紅藍錯位的邊、字身上的白芯
+  // 霓虹字身和光暈要招牌的顏色：給 col 時從白色那張染一張出來（只是填色，很快），用到才做。
+  function glyphSprite(ch, kind, col) {
+    var key = kind + ch + (col || ''), s = gsp[key], base, tc, tg;
+    if (s) return s;
+    if (col) {
+      base = glyphSprite(ch, kind); tc = document.createElement('canvas'); tc.width = base.cv.width; tc.height = base.cv.height;
+      tg = tc.getContext('2d'); tg.drawImage(base.cv, 0, 0); tg.globalCompositeOperation = 'source-in'; tg.fillStyle = col; tg.fillRect(0, 0, tc.width, tc.height);
+      gspN++; gspTint++;
+      return (gsp[key] = { cv: tc, w: base.w, h: base.h, adv: base.adv, tint: 1 });
+    }
+    var pad = kind === 'G' ? 38 : 6, sc = kind === 'G' ? 0.4 : 1, bd = GEM * 0.0275;
+    var c = document.createElement('canvas'), g = c.getContext('2d'), adv, lw, lh;
+    g.font = '400 ' + GEM + 'px ' + SIGNF; adv = g.measureText(ch).width;
+    if (!gspSpace) gspSpace = g.measureText(' ').width || GEM * 0.28;
+    lw = adv + pad * 2; lh = GEM * 1.25 + pad * 2;
+    c.width = Math.ceil(lw * sc); c.height = Math.ceil(lh * sc);
+    g = c.getContext('2d'); g.scale(sc, sc); g.font = '400 ' + GEM + 'px ' + SIGNF; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.translate(lw / 2, lh / 2);
+    if (kind === 'B') { g.fillStyle = '#180a3c'; boldText(g, ch, Math.max(0.8, GEM * 0.04) / 2); }
+    else if (kind === 'N') { g.fillStyle = '#fff'; boldText(g, ch, bd); }
+    else if (kind === 'G') { g.fillStyle = '#fff'; g.shadowColor = '#fff'; g.shadowBlur = GEM * 0.75 * sc; g.fillText(ch, -bd, 0); g.fillText(ch, bd, 0); } // 光暈畫兩層，跟原本一樣亮
+    else {
+      g.globalAlpha = 0.55; g.fillStyle = '#ff2e97'; g.fillText(ch, -GEM * 0.036, 0); g.fillStyle = '#5a6cff'; g.fillText(ch, GEM * 0.036, 0);
+      g.globalAlpha = 1; g.globalCompositeOperation = 'destination-out'; boldText(g, ch, bd); // 被字身蓋住的部分不要
+      g.globalCompositeOperation = 'source-over'; g.globalAlpha = 0.5; g.fillStyle = '#fff'; g.fillText(ch, 0, 0);
+    }
+    gspN++;
+    return (gsp[key] = { cv: c, w: lw, h: lh, adv: adv });
+  }
+  function spriteTrim() { // 每畫完一格背景檢查一次：染色的圖太多就清掉（白色原圖留著，要用時再染很快）
+    if (gspTint < 1400) return;
+    for (var k in gsp) if (gsp[k].tint) { delete gsp[k]; gspN--; }
+    gspTint = 0;
+  }
+  function spriteOK(fs, col, box) { return cellText && fs <= 70 && (box || (col.charAt(0) === '#' && col.length === 7)); }
+  function blitGlyph(g, sp, cx, k) { g.drawImage(sp.cv, (cx - sp.w / 2) * k, -sp.h / 2 * k, sp.w * k, sp.h * k); }
   function signText(g, t, x, y, fs, col, box, sx, flat) {
+    var bd, k, i, tot, px, sp, ch;
     g.save(); g.translate(x, y); g.scale(sx || 1.32, 1);
+    if (spriteOK(fs, col, box)) { // 預先畫好的背景：用小圖貼
+      k = fs / GEM; tot = 0;
+      for (i = 0; i < t.length; i++) { ch = t.charAt(i); tot += ch === ' ' ? (gspSpace || glyphSprite('口', 'B') && gspSpace) : glyphSprite(ch, 'B').adv; }
+      px = -tot / 2;
+      for (i = 0; i < t.length; i++) {
+        ch = t.charAt(i); if (ch === ' ') { px += gspSpace; continue; }
+        sp = glyphSprite(ch, 'B');
+        if (box) blitGlyph(g, sp, px + sp.adv / 2, k);
+        else { blitGlyph(g, glyphSprite(ch, 'G', col), px + sp.adv / 2, k); blitGlyph(g, glyphSprite(ch, 'N', col), px + sp.adv / 2, k); blitGlyph(g, glyphSprite(ch, 'C'), px + sp.adv / 2, k); }
+        px += sp.adv;
+      }
+      g.restore(); return;
+    }
     g.font = '400 ' + fs + 'px ' + SIGNF; g.textAlign = 'center'; g.textBaseline = 'middle';
-    if (box) { g.fillStyle = '#180a3c'; g.strokeStyle = '#180a3c'; g.lineWidth = Math.max(0.8, fs * 0.04); g.strokeText(t, 0, 0); g.fillText(t, 0, 0); }
+    if (box) { g.fillStyle = '#180a3c'; boldText(g, t, Math.max(0.8, fs * 0.04) / 2); }
     else {
       g.globalAlpha *= 0.55; g.fillStyle = '#ff2e97'; g.fillText(t, -1.6, 0); g.fillStyle = '#5a6cff'; g.fillText(t, 1.6, 0); g.globalAlpha /= 0.55;
-      if (!flat) { g.shadowColor = col; g.shadowBlur = fs * 0.45; }
-      g.fillStyle = col; g.strokeStyle = col; g.lineWidth = Math.max(1, fs * 0.055); g.lineJoin = 'round'; g.strokeText(t, 0, 0); g.fillText(t, 0, 0); g.shadowBlur = 0;
+      bd = Math.max(1, fs * 0.055) / 2; g.fillStyle = col;
+      if (!flat) { g.shadowColor = col; g.shadowBlur = fs * 0.45; g.fillText(t, -bd, 0); g.fillText(t, bd, 0); g.shadowBlur = 0; } // 光暈畫兩次，跟原本一樣亮
+      boldText(g, t, bd);
       g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillText(t, 0, 0);
     }
     g.restore();
   }
   // ================= 全像投影：遠方樓頂上的大型廣告 =================
   function holoSprite(w, h, draw) {
-    var c = document.createElement('canvas'); c.width = w; c.height = h; var g = c.getContext('2d'), y;
+    var c = document.createElement('canvas'); c.width = w; c.height = h; var g = q2d(c), y;
     g.lineJoin = 'round'; g.lineCap = 'round'; draw(g);
     g.globalCompositeOperation = 'destination-out'; g.fillStyle = 'rgba(0,0,0,0.5)'; for (y = 0; y < h; y += 4) g.fillRect(0, y, w, 1.6);
     return c;
@@ -209,7 +272,7 @@ var Art = (function () {
   var boks = {}, BOK = ['#ff3fa4', '#ffb14a', '#8a6bff', '#ff6b6b'];
   function bokSprite(col) {
     if (boks[col]) return boks[col];
-    var c = document.createElement('canvas'); c.width = c.height = 96; var g = c.getContext('2d'), gr = g.createRadialGradient(48, 48, 0, 48, 48, 48);
+    var c = document.createElement('canvas'); c.width = c.height = 96; var g = q2d(c), gr = g.createRadialGradient(48, 48, 0, 48, 48, 48);
     gr.addColorStop(0, hexA(col, 0.45)); gr.addColorStop(0.8, hexA(col, 0.55)); gr.addColorStop(0.92, hexA(col, 1)); gr.addColorStop(1, hexA(col, 0));
     g.fillStyle = gr; g.fillRect(0, 0, 96, 96); return (boks[col] = c);
   }
@@ -238,7 +301,7 @@ var Art = (function () {
       g.drawImage(glowSprite(col), -rx, -rx, rx * 2, rx * 2); g.restore();
     }
     // 最遠：霧裡的超高樓群
-    var m = mk(520); g = m.getContext('2d'); x0 = 0; i = 0;
+    var m = mk(520); g = q2d(m); x0 = 0; i = 0;
     while (x0 < TW - 60) {
       w = 70 + Math.floor(hash(i, 21) * 120); h = 180 + Math.floor(hash(i, 22) * 320); if (x0 + w > TW) w = TW - x0;
       top = 520 - h;
@@ -252,7 +315,7 @@ var Art = (function () {
       x0 += w + Math.floor(hash(i, 27) * 50); i++;
     }
     // 遠方天際線：樓層之間一青一橘的燈帶、直式霓虹、屋頂的紅色警示燈
-    var s = mk(520); g = s.getContext('2d'); x0 = 0; i = 0;
+    var s = mk(520); g = q2d(s); x0 = 0; i = 0;
     while (x0 < TW - 40) {
       w = 44 + Math.floor(hash(i, 1) * 90); h = 110 + Math.floor(hash(i, 2) * 300); if (x0 + w > TW) w = TW - x0;
       top = 520 - h;
@@ -282,7 +345,7 @@ var Art = (function () {
     for (seg = 0; seg < 8; seg++) { g.fillStyle = seg % 2 ? 'rgba(255,90,180,0.9)' : 'rgba(80,240,230,0.9)'; g.fillRect(tx - 16, 456 - seg * 40, 32, 2.5); halo(tx, 457 - seg * 40, 34, 10, seg % 2 ? '#ff3fa4' : '#22e6d6', 0.5); }
     g.fillStyle = 'rgba(255,90,70,0.95)'; g.fillRect(tx - 2, 86, 4, 4); halo(tx, 88, 14, 14, '#ff4a5a', 0.8);
     // 中景：老公寓加蓋成的霓虹大樓，有字的直式招牌和整面的全像看板
-    var mid = mk(680); g = mid.getContext('2d'); x0 = 0; i = 0;
+    var mid = mk(680); g = q2d(mid); x0 = 0; i = 0;
     while (x0 < TW - 80) {
       w = 120 + Math.floor(hash(i, 7) * 160); h = 220 + Math.floor(hash(i, 8) * 380); if (x0 + w > TW) w = TW - x0;
       top = 680 - h;
@@ -329,7 +392,7 @@ var Art = (function () {
       x0 += w + 6 + Math.floor(hash(i, 18.5) * 40); i++;
     }
     // 天際線與中景之間再加一層：比較近的公寓，看得到一扇一扇小窗、屋頂的水塔與鐵皮加蓋、亮著的燈箱招牌
-    var s2 = mk(600); g = s2.getContext('2d'); x0 = 0; i = 0;
+    var s2 = mk(600); g = q2d(s2); x0 = 0; i = 0;
     while (x0 < TW - 70) {
       w = 96 + Math.floor(hash(i, 71) * 130); h = 170 + Math.floor(hash(i, 72) * 330); if (x0 + w > TW) w = TW - x0;
       top = 600 - h;
@@ -356,11 +419,11 @@ var Art = (function () {
       x0 += w + 4 + Math.floor(hash(i, 85) * 34); i++;
     }
     // 每一層都罩一層霧：越靠近地面越淡，樓頂的輪廓最清楚
-    function hazeOn(cv, rgb, a) { var q = cv.getContext('2d'); q.globalCompositeOperation = 'source-atop'; var gr = q.createLinearGradient(0, cv.height * 0.2, 0, cv.height); gr.addColorStop(0, 'rgba(' + rgb + ',0)'); gr.addColorStop(1, 'rgba(' + rgb + ',' + a + ')'); q.fillStyle = gr; q.fillRect(0, 0, cv.width, cv.height); q.globalCompositeOperation = 'source-over'; }
+    function hazeOn(cv, rgb, a) { var q = q2d(cv); q.globalCompositeOperation = 'source-atop'; var gr = q.createLinearGradient(0, cv.height * 0.2, 0, cv.height); gr.addColorStop(0, 'rgba(' + rgb + ',0)'); gr.addColorStop(1, 'rgba(' + rgb + ',' + a + ')'); q.fillStyle = gr; q.fillRect(0, 0, cv.width, cv.height); q.globalCompositeOperation = 'source-over'; }
     hazeOn(m, '170,110,230', 0.5); hazeOn(s, '120,70,200', 0.45); hazeOn(s2, '96,56,180', 0.42); hazeOn(mid, '70,40,150', 0.4);
-    handPass(m.getContext('2d'), TW, m.height, 3.1, 0.7); handPass(s.getContext('2d'), TW, s.height, 5.3, 0.8); handPass(s2.getContext('2d'), TW, s2.height, 7.9, 0.9); handPass(mid.getContext('2d'), TW, mid.height, 9.7, 1);
+    handPass(q2d(m), TW, m.height, 3.1, 0.7); handPass(q2d(s), TW, s.height, 5.3, 0.8); handPass(q2d(s2), TW, s2.height, 7.9, 0.9); handPass(q2d(mid), TW, mid.height, 9.7, 1);
     // 最靠近鏡頭的一層：屋頂上的水塔、欄杆、天線、冷氣的黑色剪影，貼著畫面底邊捲得比主角還快
-    var fg = mk(170), fgm = mk(170); g = fgm.getContext('2d'); g.fillStyle = '#000'; x0 = 30; i = 0;
+    var fg = mk(170), fgm = mk(170); g = q2d(fgm); g.fillStyle = '#000'; x0 = 30; i = 0;
     while (x0 < TW - 240) {
       hv = hash(i, 91); w = 0;
       if (hv < 0.24) { g.fillRect(x0, 78, 64, 60); g.fillRect(x0 - 3, 72, 70, 7); g.fillRect(x0 + 6, 138, 6, 32); g.fillRect(x0 + 52, 138, 6, 32); g.fillRect(x0 + 6, 150, 52, 4); w = 70; }
@@ -372,13 +435,13 @@ var Art = (function () {
       x0 += w + 90 + Math.floor(hash(i, 94) * 260); i++;
     }
     g.fillRect(0, 164, TW, 6);
-    g = fg.getContext('2d'); g.drawImage(fgm, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#7a68e0'; g.fillRect(0, 0, TW, 170); // 上緣一圈被天空照亮的邊
-    g.globalCompositeOperation = 'source-over'; var fd = fgm.getContext('2d'); fd.globalCompositeOperation = 'source-in'; fd.fillStyle = '#08051e'; fd.fillRect(0, 0, TW, 170);
+    g = q2d(fg); g.drawImage(fgm, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#7a68e0'; g.fillRect(0, 0, TW, 170); // 上緣一圈被天空照亮的邊
+    g.globalCompositeOperation = 'source-over'; var fd = q2d(fgm); fd.globalCompositeOperation = 'source-in'; fd.fillStyle = '#08051e'; fd.fillRect(0, 0, TW, 170);
     g.drawImage(fgm, 0, 2.5);
     // 格狀章節：畫面兩側的近景剪影（戶外是樓的轉角、陽台、冷氣；室內是柱子、成束的管線、閥門），上下可以接起來
     function sideTile(indoor) {
       var a = document.createElement('canvas'), bq = document.createElement('canvas'); a.width = bq.width = 170; a.height = bq.height = 900;
-      var q = bq.getContext('2d'), j; q.fillStyle = '#000';
+      var q = q2d(bq), j; q.fillStyle = '#000';
       if (indoor) {
         q.fillRect(0, 0, 58, 900); q.fillRect(58, 0, 10, 900);
         for (j = 0; j < 3; j++) { q.fillRect(0, j * 300 + 40, 84, 16); q.fillRect(0, j * 300 + 56, 76, 6); }
@@ -398,7 +461,7 @@ var Art = (function () {
         q.fillRect(62, 330, 60, 5); q.fillRect(112, 330, 5, 14); q.fillRect(96, 344, 36, 84);
         q.fillRect(62, 500, 78, 4);
       }
-      var z = a.getContext('2d'); z.drawImage(bq, 0, 0); z.globalCompositeOperation = 'source-in'; z.fillStyle = 'rgba(180,165,255,0.6)'; z.fillRect(0, 0, 170, 900); z.globalCompositeOperation = 'source-over';
+      var z = q2d(a); z.drawImage(bq, 0, 0); z.globalCompositeOperation = 'source-in'; z.fillStyle = 'rgba(180,165,255,0.6)'; z.fillRect(0, 0, 170, 900); z.globalCompositeOperation = 'source-over';
       q.globalCompositeOperation = 'source-in'; q.fillStyle = '#07051c'; q.fillRect(0, 0, 170, 900);
       z.drawImage(bq, -2.5, 0); return a;
     }
@@ -431,12 +494,12 @@ var Art = (function () {
   function rainSprite(slant, len, lw, col) {
     var k = slant + '|' + len + '|' + lw + '|' + col; if (rainSp[k]) return rainSp[k];
     var c = document.createElement('canvas'); c.width = Math.ceil((slant + 6) * 2); c.height = Math.ceil((len + 6) * 2);
-    var g = c.getContext('2d'); g.scale(2, 2); g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.moveTo(slant + 3, 3); g.lineTo(3, len + 3); g.stroke();
+    var g = q2d(c); g.scale(2, 2); g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.moveTo(slant + 3, 3); g.lineTo(3, len + 3); g.stroke();
     rainSp[k] = c; return c;
   }
   function ringSprite() { // 一圈扁橢圓：貼的時候 (cx - rx * 1.2, cy - ry * 1.6, rx * 2.4, ry * 3.2)
     if (ringSp) return ringSp;
-    var c = document.createElement('canvas'); c.width = 96; c.height = 32; var g = c.getContext('2d');
+    var c = document.createElement('canvas'); c.width = 96; c.height = 32; var g = q2d(c);
     g.strokeStyle = 'rgb(225,238,255)'; g.lineWidth = 9; g.beginPath(); g.ellipse(48, 16, 40, 10, 0, 0, TAU); g.stroke();
     ringSp = c; return c;
   }
@@ -859,9 +922,94 @@ var Art = (function () {
   // 畫風：夜空是亮的（紫、青的霧光），樓是深色的剪影，窗戶亮著暖黃的燈，招牌是整塊發光的燈箱。
   // 上下相鄰的格子要接得起來，所以樓的左右位置只跟「第幾欄」有關，窗戶與樓板的間距剛好整除一格的高度。
   // 存的時候縮成六成，貼回去會稍微糊一點，剛好跟前面清楚的平台拉開距離。
-  var CS = 0.6, backCache = {}, backN = 0, backStamp = 0;
+  var CS = 0.6, backCache = {}, backN = 0, backStamp = 0, backBuilt = 0;
   var BGN = ['#ff3fa4', '#ffd24a', '#ff8a3c', '#b98cff', '#ff6b6b']; // 背景的招牌不用青色：青色只留給可以借力的訊號點
   if (typeof document !== 'undefined' && document.fonts && document.fonts.ready) document.fonts.ready.then(function () { backCache = {}; backN = 0; });
+  // 字級統一：中文的網路字型切成很多小塊，每換一個字級，第一次用都要花好幾毫秒準備，
+  // 而招牌的字級有十幾種，進到新區域就卡。所以中文字一律用同一個字級畫，再用縮放調成要的大小：
+  // 準備一次就好，而且開場暖機時已經做完。畫出來的樣子不變。
+  var QPX = 48, qCache = {}, qN = 0;
+  function qfont(f) {
+    var e = qCache[f], m;
+    if (e !== undefined) return e;
+    m = /^(.*?)(\d+(?:\.\d+)?)px\s+(.*)$/.exec(f);
+    e = (m && /WDXL|Noto/.test(m[3]) && +m[2] !== QPX && +m[2] > 0) ? { f: m[1] + QPX + 'px ' + m[3], k: +m[2] / QPX } : null;
+    if (++qN > 600) { qCache = {}; qN = 0; }
+    return (qCache[f] = e);
+  }
+  function qpatch(g) {
+    if (!g || g._q) return g;
+    var ft = g.fillText, st = g.strokeText, mt = g.measureText;
+    function draw(fn, a) {
+      var q = qfont(g.font), lw;
+      if (!q || typeof (fn === ft ? g.fillStyle : g.strokeStyle) !== 'string') { if (a.length > 3) fn.call(g, a[0], a[1], a[2], a[3]); else fn.call(g, a[0], a[1], a[2]); return; } // 漸層填色的字照原樣畫
+      lw = g.lineWidth; g.save(); g.translate(a[1], a[2]); g.scale(q.k, q.k); g.font = q.f; g.lineWidth = lw / q.k;
+      if (a.length > 3) fn.call(g, a[0], 0, 0, a[3] / q.k); else fn.call(g, a[0], 0, 0);
+      g.restore();
+    }
+    try {
+      g.fillText = function () { draw(ft, arguments); };
+      g.strokeText = function () { draw(st, arguments); };
+      g.measureText = function (t) { // 量寬度也用同一個字級（這個遊戲只用到 width）
+        var f = g.font, q = qfont(f), w;
+        if (!q) return mt.call(g, t);
+        g.font = q.f; w = mt.call(g, t).width * q.k; g.font = f;
+        return { width: w };
+      };
+      g._q = 1;
+    } catch (err) {}
+    return g;
+  }
+  function q2d(c) { return qpatch(c.getContext('2d')); }
+  // 字型暖機：網路字型切成很多小塊，每一塊第一次被用到時要當場解開，會卡一下。
+  // 開場就把招牌、對話會用到的字各畫一次（畫在看不到的小圖上，每次只做幾毫秒），之後進新區域就不用等。
+  var warmQ = [], warmSeen = {}, warmCv = null, warmOn = false, warmL = null;
+  function warm(font, text) {
+    if (typeof document === 'undefined' || !text) return;
+    var s = '', k, ch;
+    for (k = 0; k < text.length; k++) { ch = text.charAt(k); if (ch > ' ' && !warmSeen[font + ch]) { warmSeen[font + ch] = 1; s += ch; } }
+    if (!s) return;
+    function go() { for (var i = 0; i < s.length; i += 2) warmQ.push([font, s.substr(i, 2)]); if (!warmOn) { warmOn = true; setTimeout(warmStep, 0); } }
+    if (document.fonts && document.fonts.load && typeof Promise !== 'undefined') document.fonts.load(font, s).then(go, go); else go();
+  }
+  // 招牌字的小圖：全部丟掉重做（字型剛載好或補載時），排進暖機佇列慢慢做
+  var spriteChars = '', spriteQ = 0;
+  function queueSprites() {
+    var i, ch, seen = {};
+    gsp = {}; gspN = 0; gspTint = 0;
+    if (spriteQ > 0) { for (i = warmQ.length - 1; i >= 0; i--) if (warmQ[i][0] === '#') warmQ.splice(i, 1); } // 上一輪還沒做完的不用做了
+    spriteQ = 0;
+    for (i = 0; i < spriteChars.length; i++) { ch = spriteChars.charAt(i); if (ch > ' ' && !seen[ch]) { seen[ch] = 1; warmQ.push(['#', ch]); spriteQ++; } }
+    if (warmQ.length && !warmOn) { warmOn = true; setTimeout(warmStep, 0); }
+  }
+  function warmStep() {
+    var t0 = Date.now(), it, g;
+    if (!warmCv) { warmCv = document.createElement('canvas'); warmCv.width = 256; warmCv.height = 48; }
+    g = warmCv.getContext('2d');
+    while (warmQ.length && Date.now() - t0 < 4) {
+      it = warmQ.shift();
+      if (it[0] === '#') { spriteQ--; glyphSprite(it[1], 'B'); glyphSprite(it[1], 'N'); glyphSprite(it[1], 'G'); glyphSprite(it[1], 'C'); } // 招牌字的小圖
+      else { g.font = it[0]; g.fillText(it[1], 0, 34); }
+    }
+    if (warmQ.length) setTimeout(warmStep, 12); else warmOn = false;
+  }
+  // 進到一個新章節：把關卡資料裡所有的中文字（對話、區域名稱）先暖好
+  function levelText(L) { // 關卡資料裡所有的中文字
+    var s = '', n = 0;
+    (function walk(o, d) {
+      var k, v;
+      for (k in o) {
+        if (++n > 80000) return; v = o[k];
+        if (typeof v === 'string') { if (/[^\x00-\xff]/.test(v)) s += v; }
+        else if (v && typeof v === 'object' && d < 4 && k !== 'grid' && k !== 'cells') walk(v, d + 1);
+      }
+    })(L, 0);
+    return s;
+  }
+  function warmLevel(L) {
+    var s = levelText(L);
+    warm('500 ' + QPX + 'px "Noto Sans TC"', s); warm('400 ' + QPX + 'px ' + DISP, s);
+  }
   function gHalo(g, x, y, rx, ry, col, a) {
     g.save(); g.translate(x, y); g.scale(1, ry / rx); g.globalCompositeOperation = 'lighter'; g.globalAlpha = a;
     g.drawImage(glowSprite(col), -rx, -rx, rx * 2, rx * 2); g.restore();
@@ -920,7 +1068,7 @@ var Art = (function () {
   function winSprite(kind, w, h, q, lit, bars, st) {
     var key = kind + q, s = wsp[key]; if (s) return s;
     var m = (q + 0.5) / 16 > lit ? Math.round(w * 0.75) : 11, ex = st ? 4 : 30, c = document.createElement('canvas'); c.width = (w + m * 2) * 2; c.height = (h + m * 2 + ex) * 2; // 暗的窗沒有光暈，圖可以小很多
-    var g = c.getContext('2d'); g.scale(2, 2); win(g, m, m, w, h, (q + 0.5) / 16, lit, bars, st);
+    var g = q2d(c); g.scale(2, 2); win(g, m, m, w, h, (q + 0.5) / 16, lit, bars, st);
     g.strokeStyle = 'rgba(5,3,26,0.7)'; g.lineWidth = 1.1; inkRect(g, m - 3.5, m - 3.5, w + 7, h + 7, q * 3.1 + w, 3.5);
     return (wsp[key] = { cv: c, m: m, w: w + m * 2, h: h + m * 2 + ex });
   }
@@ -1147,20 +1295,42 @@ var Art = (function () {
     }
   }
   function blockBack(indoor, c, r) { return cached((curL ? curL.ch : 0) + (indoor ? '|I|' : '|O|') + c + '|' + r, function (g) { paintBlock(g, indoor, c, r); }); }
+  function cityKey(bk, c, r, zn) { return (curL ? curL.ch : 0) + '|' + bk + '|' + c + '|' + r + (zn || ''); }
+  function cityPaint(bk, c, r, zn) { return function (g) { if (zn) paintRoom(g, bk, c, r, zn); else paintCity(g, bk, c, r); }; }
   function cityBack(bk, c, r, zn) { // 有給 zn 的是室內
-    return cached((curL ? curL.ch : 0) + '|' + bk + '|' + c + '|' + r + (zn || ''), function (g) { if (zn) paintRoom(g, bk, c, r, zn); else paintCity(g, bk, c, r); });
+    return cached(cityKey(bk, c, r, zn), cityPaint(bk, c, r, zn));
+  }
+  // 一格背景：看得到的那一刻才要的話一次畫完；提前準備的（還在畫面外）分成幾段、一格畫面畫一段，
+  // 顯示卡每次只要處理三分之一，不會因為一次算整張而塞住。每一段都是把整張圖重畫一遍、只留那一段（畫法是固定的，接起來沒有縫）。
+  var BANDS = 3;
+  function backSlot(key, paint) {
+    var k, old = null, cv, g, sd = 0, ki;
+    if (backN >= 14) { for (k in backCache) if (!old || backCache[k].t < backCache[old].t) old = k; delete backCache[old]; backN--; }
+    cv = document.createElement('canvas'); cv.width = Math.round(1500 * CS); cv.height = Math.round(900 * CS);
+    g = q2d(cv); g.scale(CS, CS);
+    for (ki = 0; ki < key.length; ki++) sd += key.charCodeAt(ki) * (ki + 1);
+    backN++;
+    return (backCache[key] = { cv: cv, g: g, paint: paint, sd: sd * 0.37, band: 0, part: true, t: ++backStamp });
+  }
+  function backStep(e, whole) { // 畫下一段；whole：剩下的一次畫完
+    var g = e.g, y0 = whole ? e.band * 900 / BANDS : e.band * 900 / BANDS, y1 = whole ? 900 : (e.band + 1) * 900 / BANDS;
+    if (e.band < BANDS) {
+      g.save(); g.beginPath(); g.rect(0, y0, 1500, y1 - y0); g.clip();
+      cellText = true; try { e.paint(g); } finally { cellText = false; }
+      g.restore();
+      e.band = whole ? BANDS : e.band + 1;
+      if (!whole) return;
+    }
+    handPass(g, 1500, 900, e.sd, 1); // 手繪質感最後整張上一次
+    e.part = false; e.g = e.paint = null; backBuilt++;
+    spriteTrim();
   }
   function cached(key, paint) {
-    var e = backCache[key], k;
-    if (e) { e.t = ++backStamp; return e.cv; }
-    if (backN >= 14) { var old = null; for (k in backCache) if (!old || backCache[k].t < backCache[old].t) old = k; delete backCache[old]; backN--; }
-    var cv = document.createElement('canvas'); cv.width = Math.round(1500 * CS); cv.height = Math.round(900 * CS);
-    var g = cv.getContext('2d'); g.scale(CS, CS);
-    paint(g);
-    for (var sd = 0, ki = 0; ki < key.length; ki++) sd += key.charCodeAt(ki) * (ki + 1);
-    handPass(g, 1500, 900, sd * 0.37, 1);
-    backCache[key] = { cv: cv, t: ++backStamp }; backN++;
-    return cv;
+    var e = backCache[key];
+    if (!e) e = backSlot(key, paint);
+    if (e.part) backStep(e, true);
+    e.t = ++backStamp;
+    return e.cv;
   }
 
   // ================= 室內格子的背景（同樣預先畫好存起來） =================
@@ -1479,6 +1649,7 @@ var Art = (function () {
   var EXPO_TXT = ['AI', '晶片', '雲端', '機器人', '量子', '5G', '無人機', '全像'];
   function drawMazeBack(L, cam, time) {
     var CWd = 1500, CHt = 900, b = L.bounds;
+    var built0 = backBuilt;
     var c0 = Math.max(0, Math.floor(cam.x / CWd)), c1 = Math.min(Math.round(b.x1 / CWd) - 1, Math.floor((cam.x + W) / CWd));
     var r0 = Math.max(0, Math.floor(-(cam.y + H) / CHt)), r1 = Math.min(Math.round(-b.y0 / CHt) - 1, Math.floor(-cam.y / CHt));
     for (var c = c0; c <= c1; c++) for (var r = r0; r <= r1; r++) {
@@ -1572,6 +1743,24 @@ var Art = (function () {
         }
       }
       ctx.restore();
+    }
+    // 快要走到的格子先畫好。一格背景要畫十幾毫秒，走進新區域那一刻如果同時要畫兩三張就會卡一下；
+    // 所以畫面外圍一圈（約一秒多的路程）裡還沒畫的格子，趁現在一格畫面畫一張，等真的走到時已經備好。
+    if (backBuilt === built0) {
+      var PM = 440, mc = Math.round(b.x1 / CWd) - 1, mr = Math.round(-b.y0 / CHt) - 1, pz, pbk, pzn, pcv, pc, pr;
+      var pc0 = Math.max(0, Math.floor((cam.x - PM) / CWd)), pc1 = Math.min(mc, Math.floor((cam.x + W + PM) / CWd));
+      var pr0 = Math.max(0, Math.floor(-(cam.y + H + PM) / CHt)), pr1 = Math.min(mr, Math.floor(-(cam.y - PM) / CHt));
+      pre: for (pc = pc0; pc <= pc1; pc++) for (pr = pr0; pr <= pr1; pr++) {
+        if (pc >= c0 && pc <= c1 && pr >= r0 && pr <= r1) continue;
+        pz = L.cells[pc + ',' + pr]; if (!pz) continue;
+        pbk = (L.zones[pz] && L.zones[pz].back) || pz; pzn = pbk.length === 1 ? undefined : zoneNeon(pz);
+        pcv = backCache[cityKey(pbk, pc, pr, pzn)];
+        if (pcv && !pcv.part) { pcv.t = ++backStamp; continue; } // 已經備好的：記成正在用，免得還沒走到就被淘汰
+        if (!pcv) pcv = backSlot(cityKey(pbk, pc, pr, pzn), cityPaint(pbk, pc, pr, pzn));
+        pcv.t = ++backStamp; backStep(pcv, false); // 一格畫面只畫一段
+        ctx.globalAlpha = 0.004; ctx.drawImage(pcv.cv, 0, 0, 2, 2, 0, 0, 2, 2); ctx.globalAlpha = 1; // 讓顯示卡現在就處理這一段（幾乎透明的兩個像素，看不出來）
+        break pre;
+      }
     }
   }
 
@@ -2863,14 +3052,17 @@ var Art = (function () {
     ctx.restore();
   }
 
-  var _pt = 0, _acc = 0, _n = 0, _lvl = 2;
+  var _pt = 0, _acc = 0, _n = 0, _lvl = 2, _bad = 0;
   function pace() {
     var now = typeof performance !== 'undefined' ? performance.now() : Date.now(), dt = now - _pt; _pt = now;
     if (!POST || _lvl === 0 || dt > 200 || dt < 4 || FXO.noauto) return; // 停頓、切換分頁、測試時連續快轉的格都不算
+    if (warmOn) { _acc = 0; _n = 0; _bad = 0; return; } // 開場暖機（準備字型、字圖）還在做：這幾秒慢不代表裝置跑不動
     if (dt > 25) _acc++; // 以每秒 60 格為準，超過 25 毫秒就是掉了一拍
     _n++;
     if (_n < 120) return;
-    if (_acc > 36) { _lvl--; if (_lvl === 1) FXO.bloom = false; else FXO.grain = FXO.bokeh = FXO.tint = FXO.holo = false; }
+    if (_acc > 36) { // 連續兩輪（約四秒）都跟不上才降級：只卡一下（剛進關卡、切回分頁）不算
+      if (++_bad >= 2) { _bad = 0; _lvl--; if (_lvl === 1) FXO.bloom = false; else FXO.grain = FXO.bokeh = FXO.tint = FXO.holo = false; }
+    } else _bad = 0;
     _acc = 0; _n = 0;
   }
   function world(g, cam, fx, time) {
@@ -2878,6 +3070,7 @@ var Art = (function () {
     var L = g.level, prog = L.maze ? clamp(g.cp / Math.max(1, L.cps.length - 1), 0, 1) : clamp(g.p.x / L.width, 0, 1), i;
     if (fx.progShown != null) prog = fx.progShown;
     curL = L; curG = g; curT = time; curFx = fx;
+    if (warmL !== L) { warmL = L; warmLevel(L); }
     drawSky(cam, prog, time, fx.baseY, L.rain);
     if (L.maze) { drawMazeBack(L, cam, time); drawHoleArrows(L, cam, time); } else drawSlabs(L, cam);
     var c0 = Math.floor((cam.x - 700) / Sim.COL), c1 = Math.floor((cam.x + W + 700) / Sim.COL);
@@ -2939,10 +3132,23 @@ var Art = (function () {
 
   function loadFonts() {
     if (typeof document === 'undefined' || !document.fonts || !document.fonts.load || typeof Promise === 'undefined') return;
-    var all = SIGNS.concat(SIGN_FAR, SIGN_CH, SIGN2, SIGN3, SIGN4, SIGN5, SIGN6, EXPO_TXT, SHOT_TXT).join('') + '翻身巨塔靈犀黎明創業大賽出口安號攤位報名截止現在時間終點發研部交易室黃光區洗施海景頂樓吧之科技來館0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:.-';
-    function again() { backCache = {}; backN = 0; if (ctx) buildLayers(); }
-    Promise.all([document.fonts.load('400 24px ' + DISP, all), document.fonts.load('700 24px "Chakra Petch"', 'A0')]).then(again, again);
-    if (document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', function () { backCache = {}; backN = 0; });
+    var all = SIGNS.concat(SIGN_FAR, SIGN_CH, SIGN2, SIGN3, SIGN4, SIGN5, SIGN6, EXPO_TXT, SHOT_TXT).join('') + '翻身巨塔靈犀黎明創業大賽出口安號攤位報名截止現在時間終點發研部交易室黃光區洗施海景頂樓吧之科技來館0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:.-' + WARM_DISP;
+    var signAll = all;
+    for (var li = 1; li <= 9; li++) if (typeof window !== 'undefined' && window['Level' + li] && typeof window['Level' + li] === 'object') all += levelText(window['Level' + li]); // 六個章節的區域名稱也一起
+    var lat = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:.-/·▲→';
+    function again() {
+      backCache = {}; backN = 0; if (ctx) buildLayers();
+      spriteChars = signAll; queueSprites();
+      warm('400 ' + QPX + 'px ' + DISP, all + lat); warm('500 ' + QPX + 'px "Noto Sans TC"', all + lat);
+      warm('700 ' + QPX + 'px "Noto Sans TC"', WARM_SANS + lat); warm('900 ' + QPX + 'px "Noto Sans TC"', WARM_SANS + lat);
+    }
+    Promise.all([document.fonts.load('400 24px ' + DISP, all), document.fonts.load('700 24px "Chakra Petch"', lat), document.fonts.load('700 24px "Noto Sans TC"', WARM_SANS), document.fonts.load('900 24px "Noto Sans TC"', WARM_SANS)]).then(again, again);
+    // 之後才補載進來的字：只有背景會用到的那幾種才需要把背景重畫（對話用的字不必，重畫一次要好幾十毫秒）
+    if (document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', function (e) {
+      var ff = e && e.fontfaces, i, hit = !ff || !ff.length, fm;
+      for (i = 0; ff && i < ff.length; i++) { fm = String(ff[i].family).replace(/["']/g, ''); if (!(fm === 'Noto Sans TC' && (parseInt(ff[i].weight, 10) || 400) < 600)) hit = true; }
+      if (hit) { backCache = {}; backN = 0; queueSprites(); }
+    });
   }
 
   function wrapText(text, maxW) {
@@ -2957,10 +3163,11 @@ var Art = (function () {
   }
 
   return {
-    init: function (c) { ctx = c; buildLayers(); loadFonts(); },
+    init: function (c) { ctx = qpatch(c); buildLayers(); loadFonts(); },
     size: function (w, h) { W = w; H = h; },
     get W() { return W; }, get H() { return H; },
     world: world, rr: rr, glow: glow, wrapText: wrapText, hash: hash, clamp: clamp, lerp: lerp,
+    stats: function () { return { cells: backN, built: backBuilt, glyphs: gspN, warming: warmQ.length }; }, // 檢查用：背景格與字圖的數量
     fxo: FXO, COL: COL, TOGC: TOGC, SERIF: SERIF, SANS: SANS, MONO: MONO, TAU: TAU,
     ctx: function () { return ctx; }
   };
