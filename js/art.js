@@ -55,21 +55,25 @@ var Art = (function () {
   // ---------- 整張畫面的光暈：把很亮的地方抽出來、縮小弄糊、再疊回畫面上 ----------
   // 霓虹、亮著的窗、訊號點會自己暈開，不用每個東西各自畫光圈。網址加 ?nofx 可以關掉來比較。
   var POST = true, bA = null, bB = null;
+  var FXO = { bloom: true, grain: true, bokeh: true, tint: true, holo: true, fore: true };
   try { if (/[?&#]nofx\b/.test(location.search + location.hash)) POST = false; } catch (e) { }
   function bloom() {
-    if (!POST) return;
-    var cv = ctx.canvas, w = Math.max(32, cv.width >> 2), h = Math.max(18, cv.height >> 2);
-    if (!bA || bA.width !== w || bA.height !== h) {
-      bA = document.createElement('canvas'); bA.width = w; bA.height = h;
-      bB = document.createElement('canvas'); bB.width = Math.max(16, Math.round(w / 3)); bB.height = Math.max(9, Math.round(h / 3));
+    if (!POST || !FXO.bloom) return;
+    var cv = ctx.canvas, w = Math.max(32, cv.width >> 2), h = Math.max(18, cv.height >> 2), w2 = Math.max(16, Math.round(w / 3)), h2 = Math.max(9, Math.round(h / 3));
+    // 兩張暫存圖刻意開大、只用左上角一塊：太小的畫布瀏覽器不會交給顯示卡，從主畫面抄過去就得整張讀回來，一格要多花好幾毫秒
+    var cw = Math.max(w, 640), chh = Math.max(h, 360);
+    if (!bA || bA.width !== cw || bA.height !== chh) {
+      bA = document.createElement('canvas'); bA.width = cw; bA.height = chh;
+      bB = document.createElement('canvas'); bB.width = cw; bB.height = chh;
     }
     var a = bA.getContext('2d'), b = bB.getContext('2d');
-    a.globalCompositeOperation = 'copy'; a.imageSmoothingQuality = 'medium'; a.drawImage(cv, 0, 0, w, h);
-    a.globalCompositeOperation = 'multiply'; a.drawImage(bA, 0, 0); a.drawImage(bA, 0, 0); // 自己乘自己兩次：暗的地方歸零，只剩真的很亮的
-    b.globalCompositeOperation = 'copy'; b.imageSmoothingQuality = 'medium'; b.drawImage(bA, 0, 0, bB.width, bB.height);
+    // 縮小時平滑品質一定要用 low：用 medium 的話瀏覽器每一格都要替整張主畫面重建一套縮圖，實測一格多花將近十毫秒（60 格掉到 30 幾格）
+    a.globalCompositeOperation = 'copy'; a.imageSmoothingQuality = 'low'; a.drawImage(cv, 0, 0, w, h);
+    a.globalCompositeOperation = 'multiply'; a.drawImage(cv, 0, 0, w, h); a.drawImage(cv, 0, 0, w, h); a.drawImage(cv, 0, 0, w, h); // 主畫面再乘三次：暗的地方歸零，只剩真的很亮的（不拿暫存圖自己乘自己，那樣每次都要先複製一份）
+    b.globalCompositeOperation = 'copy'; b.imageSmoothingQuality = 'low'; b.drawImage(bA, 0, 0, w, h, 0, 0, w2, h2);
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'lighter'; ctx.imageSmoothingEnabled = true;
-    ctx.globalAlpha = 0.55; ctx.drawImage(bB, 0, 0, cv.width, cv.height);
-    ctx.globalAlpha = 0.3; ctx.drawImage(bA, 0, 0, cv.width, cv.height);
+    ctx.globalAlpha = 0.55; ctx.drawImage(bB, 0, 0, w2, h2, 0, 0, cv.width, cv.height);
+    ctx.globalAlpha = 0.3; ctx.drawImage(bA, 0, 0, w, h, 0, 0, cv.width, cv.height);
     ctx.restore();
   }
 
@@ -182,7 +186,7 @@ var Art = (function () {
     return [cat, txt, koi];
   }
   function drawHolo(cam, time, by, na) {
-    var hs = layers.holo; if (!hs) return;
+    var hs = layers.holo; if (!hs || !FXO.holo) return;
     var span = 2700, k, x, y, h, fl, cx, gr, rgb;
     ctx.globalCompositeOperation = 'lighter';
     for (k = 0; k < 2; k++) {
@@ -421,25 +425,38 @@ var Art = (function () {
     ['#10164a', '#252680', '#5034a4', '#3498bc'],
     ['#0c1240', '#1e2072', '#442c96', '#2c86ac']
   ];
+  // 雨絲、水花、漣漪都先畫成小貼圖再一張張貼上去，不用路徑描邊：描邊要顯示卡替每一筆重算遮罩，
+  // 實測光是兩筆雨絲就佔掉一格三毫秒多，貼圖則幾乎不花時間，畫出來一樣
+  var rainSp = {}, ringSp = null;
+  function rainSprite(slant, len, lw, col) {
+    var k = slant + '|' + len + '|' + lw + '|' + col; if (rainSp[k]) return rainSp[k];
+    var c = document.createElement('canvas'); c.width = Math.ceil((slant + 6) * 2); c.height = Math.ceil((len + 6) * 2);
+    var g = c.getContext('2d'); g.scale(2, 2); g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.moveTo(slant + 3, 3); g.lineTo(3, len + 3); g.stroke();
+    rainSp[k] = c; return c;
+  }
+  function ringSprite() { // 一圈扁橢圓：貼的時候 (cx - rx * 1.2, cy - ry * 1.6, rx * 2.4, ry * 3.2)
+    if (ringSp) return ringSp;
+    var c = document.createElement('canvas'); c.width = 96; c.height = 32; var g = c.getContext('2d');
+    g.strokeStyle = 'rgb(225,238,255)'; g.lineWidth = 9; g.beginPath(); g.ellipse(48, 16, 40, 10, 0, 0, TAU); g.stroke();
+    ringSp = c; return c;
+  }
   function drawRain(cam, time, light) {
-    ctx.strokeStyle = light ? 'rgba(170,200,255,0.15)' : 'rgba(190,212,255,0.3)'; ctx.lineWidth = light ? 1.1 : 1.5; ctx.beginPath();
     var RW = W + 300, RH = H + 100, n = light ? 56 : 110, slant = light ? 3 : 9, drift = light ? 50 : 260, len = light ? 22 : 30;
+    var s0 = rainSprite(slant, len, light ? 1.1 : 1.5, light ? 'rgba(170,200,255,0.15)' : 'rgba(190,212,255,0.3)');
     for (var i = 0; i < n; i++) {
       var sp = 900 + hash(i, 7) * 500;
       var x = ((hash(i, 5) * RW - cam.x * 0.6 - time * drift) % RW + RW) % RW - 150;
       var y = ((hash(i, 6) * RH + time * sp - cam.y * 0.6) % RH + RH) % RH - 50;
-      ctx.moveTo(x, y); ctx.lineTo(x - slant, y + len);
+      ctx.drawImage(s0, x - slant - 3, y - 3, slant + 6, len + 6);
     }
-    ctx.stroke();
     if (light) return;
-    ctx.strokeStyle = 'rgba(215,230,255,0.34)'; ctx.lineWidth = 2.4; ctx.beginPath(); // 靠近鏡頭的雨：比較粗、比較長、比較快
+    var s1 = rainSprite(20, 62, 2.4, 'rgba(215,230,255,0.34)'); // 靠近鏡頭的雨：比較粗、比較長、比較快
     for (i = 0; i < 18; i++) {
       sp = 1500 + hash(i, 17) * 500;
       x = ((hash(i, 15) * RW - cam.x * 1.25 - time * 420) % RW + RW) % RW - 150;
       y = ((hash(i, 16) * RH + time * sp - cam.y * 1.25) % RH + RH) % RH - 50;
-      ctx.moveTo(x, y); ctx.lineTo(x - 20, y + 62);
+      ctx.drawImage(s1, x - 23, y - 3, 26, 68);
     }
-    ctx.stroke();
     var lt = time % 13; // 偶爾打雷
     if (lt < 0.09 || (lt > 0.2 && lt < 0.26)) { ctx.fillStyle = 'rgba(200,220,255,0.09)'; ctx.fillRect(0, 0, W, H); }
   }
@@ -451,8 +468,7 @@ var Art = (function () {
       var y = 50 + hash(i, 54) * H * 0.45 + Math.sin(time * 0.4 + i) * 6;
       var col = i % 3 === 0 ? '#ff5a7a' : i % 3 === 1 ? '#5ff2ff' : '#ffd24a', len = 24 + depth * 260;
       var gr = ctx.createLinearGradient(x, 0, x - dir * len, 0); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.globalAlpha = a * (0.35 + depth * 3.5); ctx.strokeStyle = gr; ctx.lineWidth = 1.4 + depth * 9; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - dir * len, y); ctx.stroke();
+      var tw = 1.4 + depth * 9; ctx.globalAlpha = a * (0.35 + depth * 3.5); ctx.fillStyle = gr; ctx.fillRect(Math.min(x, x - dir * len), y - tw / 2, len, tw);
       ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 1.2, y - 1.2, 2.5, 2.5);
       glow(x, y, 10 + depth * 70, col, 0.6);
     }
@@ -798,13 +814,14 @@ var Art = (function () {
       ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 3, y, w + 6, 3);
       ctx.fillStyle = zn; ctx.globalAlpha = 0.9; ctx.fillRect(x + 6, y + h, w - 12, 2); ctx.globalAlpha = 1;
       if (curL && curL.rain && y > -10 && y < H + 10) { // 雨打在平台上濺起來
-        ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+        var rs = ringSprite(); ctx.fillStyle = '#e1eeff';
         for (var si = 0; si * 46 < w; si++) {
           var ph = (curT * 2.4 + hash(s.x + si * 7.3, s.y)) % 1, sx = x + 6 + hash(s.x + si * 3.1, Math.floor(curT * 2.4 + hash(s.x + si * 7.3, s.y))) * (w - 12);
           if (sx < -10 || sx > W + 10) continue;
-          ctx.strokeStyle = 'rgba(225,238,255,' + (0.55 * (1 - ph)).toFixed(3) + ')'; ctx.beginPath();
-          ctx.ellipse(sx, y + 1, 2 + 7 * ph, 0.8 + 1.6 * ph, 0, 0, TAU); ctx.moveTo(sx, y - 2 - 7 * Math.sin(ph * Math.PI)); ctx.lineTo(sx, y - 4 - 7 * Math.sin(ph * Math.PI)); ctx.stroke();
+          var srx = 2 + 7 * ph, sry = 0.8 + 1.6 * ph; ctx.globalAlpha = 0.55 * (1 - ph);
+          ctx.drawImage(rs, sx - srx * 1.2, y + 1 - sry * 1.6, srx * 2.4, sry * 3.2); ctx.fillRect(sx - 0.7, y - 4.5 - 7 * Math.sin(ph * Math.PI), 1.4, 3);
         }
+        ctx.globalAlpha = 1;
       }
       return;
     }
@@ -2355,11 +2372,12 @@ var Art = (function () {
         ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.fillStyle = 'rgba(235,245,255,0.5)';
         for (rk = Math.floor((f0 + cam.x) / 46); rk * 46 - cam.x < f1; rk++) { var gy = wt + 3 + hash(rk, 9) * (wd - 6), gl = 8 + 22 * Math.abs(Math.sin(time * (0.8 + hash(rk, 11)) + rk)); ctx.fillRect(rk * 46 - cam.x + hash(rk, 7) * 30 - gl / 2, gy, gl, 1.5); }
         ctx.restore();
-        ctx.lineCap = 'round'; ctx.lineWidth = 1.2; // 雨打在水面上的漣漪
+        ctx.lineCap = 'round'; var rs2 = ringSprite(); // 雨打在水面上的漣漪
         for (rk = Math.floor((f0 + cam.x) / 70); rk * 70 - cam.x < f1; rk++) {
           var rp = (time * 1.9 + hash(rk, 21)) % 1, rpx = rk * 70 - cam.x + hash(rk, Math.floor(time * 1.9 + hash(rk, 21))) * 60;
-          ctx.strokeStyle = 'rgba(225,238,255,' + (0.5 * (1 - rp)).toFixed(3) + ')'; ctx.beginPath(); ctx.ellipse(rpx, wt + 2, 3 + 9 * rp, 1 + 1.8 * rp, 0, 0, TAU); ctx.stroke();
+          var rrx = 3 + 9 * rp, rry = 1 + 1.8 * rp; ctx.globalAlpha = 0.5 * (1 - rp); ctx.drawImage(rs2, rpx - rrx * 1.2, wt + 2 - rry * 1.6, rrx * 2.4, rry * 3.2);
         }
+        ctx.globalAlpha = 1;
         ctx.strokeStyle = 'rgba(190,215,255,0.55)'; ctx.lineWidth = 1.6; ctx.beginPath(); // 水面的亮線
         for (var fx2 = Math.floor(f0 / 24) * 24; fx2 <= f1 + 24; fx2 += 24) { var fy = wt + Math.sin((fx2 + cam.x) * 0.05 + time * 3) * (gnd ? 2.5 : 1.2); if (fx2 === Math.floor(f0 / 24) * 24) ctx.moveTo(fx2, fy); else ctx.lineTo(fx2, fy); }
         ctx.stroke();
@@ -2574,24 +2592,24 @@ var Art = (function () {
     if (w.vx) { // 橫的風
       var dir = w.vx > 0 ? 1 : -1, sp = 0.7 + Math.abs(w.vx) / 160;
       ctx.fillStyle = 'rgba(200,225,255,' + 0.035 * a + ')'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-      ctx.strokeStyle = '#dfeaff'; ctx.lineWidth = 2.6; n += 6;
+      ctx.fillStyle = '#dfeaff'; n += 6;
       for (k = 0; k < n; k++) {
         ph = (hash(k, i + 0.3) + time * sp * (0.7 + hash(k, 9) * 0.6)) % 1; len = 40 + hash(k, 4) * 60;
         sx = x + (dir > 0 ? ph : 1 - ph) * (w.w + len) - (dir > 0 ? len : 0); sy = y + hash(k, i + 2.7) * w.h + Math.sin(time * 5 + k) * 3;
         if (sy < y0 || sy > y1) continue;
         var ex0 = Math.max(x0, Math.min(sx, sx + len * dir)), ex1 = Math.min(x1, Math.max(sx, sx + len * dir)); if (ex1 <= ex0) continue;
-        ctx.globalAlpha = a * 0.8 * Math.sin(ph * Math.PI); ctx.beginPath(); ctx.moveTo(ex0, sy); ctx.lineTo(ex1, sy); ctx.stroke();
+        ctx.globalAlpha = a * 0.8 * Math.sin(ph * Math.PI); ctx.fillRect(ex0, sy - 1.3, ex1 - ex0, 2.6);
       }
     } else { // 往上吹的風（上升氣流、滑翔）
       var up = w.fall ? 0.35 : 1.5;
       ctx.fillStyle = 'rgba(120,225,255,' + (w.fall ? 0.03 : 0.06) * a + ')'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-      ctx.strokeStyle = '#9ff2ff'; ctx.lineWidth = w.fall ? 1.6 : 2.4;
+      ctx.fillStyle = '#9ff2ff'; var lw2 = w.fall ? 1.6 : 2.4;
       for (k = 0; k < n; k++) {
         ph = (hash(k, i + 0.3) + time * up * (0.7 + hash(k, 9) * 0.6)) % 1; len = w.fall ? 22 + hash(k, 4) * 20 : 50 + hash(k, 4) * 70;
         sx = x + hash(k, i + 2.7) * w.w + Math.sin(time * 3 + k) * 4; sy = y + w.h - ph * (w.h + len);
         if (sx < x0 || sx > x1) continue;
         var ey0 = Math.max(y0, sy), ey1 = Math.min(y1, sy + len); if (ey1 <= ey0) continue;
-        ctx.globalAlpha = a * (w.fall ? 0.4 : 0.75) * Math.sin(ph * Math.PI); ctx.beginPath(); ctx.moveTo(sx, ey0); ctx.lineTo(sx, ey1); ctx.stroke();
+        ctx.globalAlpha = a * (w.fall ? 0.4 : 0.75) * Math.sin(ph * Math.PI); ctx.fillRect(sx - lw2 / 2, ey0, lw2, ey1 - ey0);
       }
     }
     ctx.globalAlpha = 1;
@@ -2823,7 +2841,7 @@ var Art = (function () {
   }
   // ---------- 近景：比主角還靠近鏡頭的黑色剪影，把畫面分成前、中、後三層 ----------
   function drawFore(L, cam) {
-    if (!layers.fg) return;
+    if (!layers.fg || !FXO.fore) return;
     if (!L.maze) { // 第一章：頭頂垂下來的電線、貼著底邊的屋頂雜物
       ctx.strokeStyle = 'rgba(8,5,30,0.85)'; ctx.lineWidth = 2.2; ctx.lineCap = 'butt'; ctx.beginPath();
       var sp = 620, o = ((cam.x * 1.3) % sp + sp) % sp, k, x0;
@@ -2845,7 +2863,18 @@ var Art = (function () {
     ctx.restore();
   }
 
+  var _pt = 0, _acc = 0, _n = 0, _lvl = 2;
+  function pace() {
+    var now = typeof performance !== 'undefined' ? performance.now() : Date.now(), dt = now - _pt; _pt = now;
+    if (!POST || _lvl === 0 || dt > 200 || dt < 4 || FXO.noauto) return; // 停頓、切換分頁、測試時連續快轉的格都不算
+    if (dt > 25) _acc++; // 以每秒 60 格為準，超過 25 毫秒就是掉了一拍
+    _n++;
+    if (_n < 120) return;
+    if (_acc > 36) { _lvl--; if (_lvl === 1) FXO.bloom = false; else FXO.grain = FXO.bokeh = FXO.tint = FXO.holo = false; }
+    _acc = 0; _n = 0;
+  }
   function world(g, cam, fx, time) {
+    pace();
     var L = g.level, prog = L.maze ? clamp(g.cp / Math.max(1, L.cps.length - 1), 0, 1) : clamp(g.p.x / L.width, 0, 1), i;
     if (fx.progShown != null) prog = fx.progShown;
     curL = L; curG = g; curT = time; curFx = fx;
@@ -2897,20 +2926,20 @@ var Art = (function () {
     mist.addColorStop(0, 'rgba(30,12,64,0)'); mist.addColorStop(1, L.maze ? 'rgba(20,12,50,0.2)' : 'rgba(34,12,66,0.82)');
     ctx.fillStyle = mist; ctx.fillRect(0, H - 230, W, 230);
     drawFore(L, cam);
-    if (POST) drawBokeh(cam, time);
+    if (POST && FXO.bokeh) drawBokeh(cam, time);
     var vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.45, W / 2, H / 2, Math.max(W, H) * 0.75);
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(3,4,18,0.55)');
     ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
     if (POST) {
-      glow(0, 0, H * 0.95, '#ff2f9a', 0.08); glow(W, H, H * 0.95, '#ff9a3c', 0.06); // 左上偏洋紅、右下偏琥珀
-      if (grainPat) { ctx.fillStyle = grainPat; ctx.fillRect(0, 0, W, H); }
+      if (FXO.tint) { glow(0, 0, H * 0.95, '#ff2f9a', 0.08); glow(W, H, H * 0.95, '#ff9a3c', 0.06); } // 左上偏洋紅、右下偏琥珀
+      if (FXO.grain && grainPat) { ctx.fillStyle = grainPat; ctx.fillRect(0, 0, W, H); }
     }
     if (fx.flash > 0) { ctx.fillStyle = 'rgba(' + (fx.flashCol || '255,255,255') + ',' + fx.flash * 0.35 + ')'; ctx.fillRect(0, 0, W, H); }
   }
 
   function loadFonts() {
     if (typeof document === 'undefined' || !document.fonts || !document.fonts.load || typeof Promise === 'undefined') return;
-    var all = SIGNS.concat(SIGN_FAR, SIGN_CH, SIGN2, SIGN3, SIGN4, SIGN5, SIGN6, EXPO_TXT, SHOT_TXT).join('') + '翻身巨塔靈犀黎明創業大賽出口安號攤位報名截止現在時間終點發研部交易室黃光區0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:.-';
+    var all = SIGNS.concat(SIGN_FAR, SIGN_CH, SIGN2, SIGN3, SIGN4, SIGN5, SIGN6, EXPO_TXT, SHOT_TXT).join('') + '翻身巨塔靈犀黎明創業大賽出口安號攤位報名截止現在時間終點發研部交易室黃光區洗施海景頂樓吧之科技來館0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:.-';
     function again() { backCache = {}; backN = 0; if (ctx) buildLayers(); }
     Promise.all([document.fonts.load('400 24px ' + DISP, all), document.fonts.load('700 24px "Chakra Petch"', 'A0')]).then(again, again);
     if (document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', function () { backCache = {}; backN = 0; });
@@ -2932,7 +2961,7 @@ var Art = (function () {
     size: function (w, h) { W = w; H = h; },
     get W() { return W; }, get H() { return H; },
     world: world, rr: rr, glow: glow, wrapText: wrapText, hash: hash, clamp: clamp, lerp: lerp,
-    COL: COL, TOGC: TOGC, SERIF: SERIF, SANS: SANS, MONO: MONO, TAU: TAU,
+    fxo: FXO, COL: COL, TOGC: TOGC, SERIF: SERIF, SANS: SANS, MONO: MONO, TAU: TAU,
     ctx: function () { return ctx; }
   };
 })();
