@@ -241,9 +241,9 @@
     return best * c.range;
   }
 
-  function kill(g) {
+  function kill(g, by) { // by：被什麼弄的（危險物的 skin、'shot'、'fall'），只給音效用
     if (g.p.dead) return;
-    g.p.dead = true; g.deaths++;
+    g.p.dead = true; g.deaths++; g.killBy = by || '';
     g.ev.push('die');
   }
 
@@ -420,24 +420,24 @@
           if (h.tog !== undefined && h.tog !== g.flip) continue; // 跟著全像平台換面的光柵
           var rx = h.x, ry = h.y;
           if (h.period) { posOf(h, t1, _a); rx = _a.x; ry = _a.y; } // 會來回移動的掃描線
-          if (hx1 > rx - pad && hx0 < rx + h.w + pad && hy1 > ry - pad && hy0 < ry + h.h + pad) { kill(g); return; }
+          if (hx1 > rx - pad && hx0 < rx + h.w + pad && hy1 > ry - pad && hy0 < ry + h.h + pad) { kill(g, h.skin); return; }
         } else if (h.kind === 'beam') {
           if (!timedOn(h, t1)) continue;
           var ang = beamAngle(h, t1), ca = Math.cos(ang), sa = Math.sin(ang), bp = pad + 3;
           for (var bd = h.r0 || 0; bd <= h.len; bd += 6) {
             var px = h.x + ca * bd, py = h.y + sa * bd;
-            if (px > hx0 - bp && px < hx1 + bp && py > hy0 - bp && py < hy1 + bp) { kill(g); return; }
+            if (px > hx0 - bp && px < hx1 + bp && py > hy0 - bp && py < hy1 + bp) { kill(g, h.skin); return; }
           }
         } else if (h.kind === 'circ') {
           posOf(h, t1, _a);
           var qx = Math.max(hx0, Math.min(_a.x, hx1)), qy = Math.max(hy0, Math.min(_a.y, hy1));
-          if (Math.hypot(_a.x - qx, _a.y - qy) < h.r + pad) { kill(g); return; }
+          if (Math.hypot(_a.x - qx, _a.y - qy) < h.r + pad) { kill(g, h.skin); return; }
         } else {
           shotList(h, t1, _shots);
           for (var j = 0; j < _shots.length; j += 2) {
             var sx = _shots[j];
             if (h.vert ? (hx1 > h.x - h.hw - pad && hx0 < h.x + h.hw + pad && hy1 > sx - h.hh - pad && hy0 < sx + h.hh + pad)
-              : (hx1 > sx - h.hw - pad && hx0 < sx + h.hw + pad && hy1 > h.y - h.hh - pad && hy0 < h.y + h.hh + pad)) { kill(g); return; }
+              : (hx1 > sx - h.hw - pad && hx0 < sx + h.hw + pad && hy1 > h.y - h.hh - pad && hy0 < h.y + h.hh + pad)) { kill(g, h.skin); return; }
           }
         }
       }
@@ -471,7 +471,7 @@
         var sgc = L.grid[Math.floor(sh.x / COL)], sgl = sgc && sgc.solids;
         if (sgl) for (var sk = 0; sk < sgl.length; sk++) { var ss = L.solids[sgl[sk]]; if (sh.x > ss.x && sh.x < ss.x + ss.w && sh.y > ss.y && sh.y < ss.y + ss.h) { gone = true; break; } }
       }
-      if (!gone && !p.dead && sh.x > hx0 - 6 - pad && sh.x < hx1 + 6 + pad && sh.y > hy0 - 6 - pad && sh.y < hy1 + 6 + pad) { kill(g); gone = true; }
+      if (!gone && !p.dead && sh.x > hx0 - 6 - pad && sh.x < hx1 + 6 + pad && sh.y > hy0 - 6 - pad && sh.y < hy1 + 6 + pad) { kill(g, 'shot'); gone = true; }
       if (gone) g.shots.splice(si, 1);
     }
 
@@ -496,7 +496,7 @@
 
     // 掉出畫面
     g.sec = L.maze ? Math.min(g.cp, L.secs.length - 1) : findSec(L, p.x, g.sec);
-    if (!p.dead && p.y - P.h > L.secs[g.sec].killY) kill(g);
+    if (!p.dead && p.y - P.h > L.secs[g.sec].killY) kill(g, 'fall');
 
     if (!p.dead) {
       cellsFor(L, p.x, function (cell) {

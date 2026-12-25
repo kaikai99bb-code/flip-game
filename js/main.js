@@ -312,6 +312,8 @@
 
   // ---------- 輸入 ----------
   var KEYMAP = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', Space: 'jump', KeyZ: 'jump', ArrowUp: 'jump', KeyW: 'jump', KeyK: 'jump', KeyX: 'jump' };
+  // 瀏覽器規定要先點一下才能出聲：標題畫面隨便點哪裡，音樂就開始。手機要等手指離開才算數，所以放開時也叫一次
+  ['pointerdown', 'pointerup', 'touchend'].forEach(function (t) { window.addEventListener(t, function () { Sfx.init(); }, { capture: true, passive: true }); });
   window.addEventListener('keydown', function (e) {
     var k = KEYMAP[e.code];
     if (k) { keys[k] = true; e.preventDefault(); }
@@ -359,10 +361,14 @@
   }
 
   function show(id, on) { $(id).classList.toggle('show', !!on); }
+  var picked = false; // 在標題畫面點選過章節
+  function pickChapter(i) { picked = true; if (i !== chIdx) setChapter(i); else setState('title'); }
   function setState(s) {
     state = s;
     show('title', s === 'title'); if (s !== 'title') { show('records', false); show('picker', false); } show('intro', s === 'intro'); show('pause', s === 'pause'); show('end', s === 'end');
     document.body.classList.toggle('playing', s === 'play'); document.body.classList.remove('sizing');
+    if (s === 'play') picked = false;
+    Sfx.scene(s === 'pause' ? 'pause' : s === 'end' || (s === 'title' && !picked) ? 'title' : 'c' + (chIdx + 1), s !== 'play'); // 配樂：標題一首、每一章各一首；在標題點了哪一章，就換成那一章的曲子；暫停時壓小聲
   }
 
   // ---------- 流程 ----------
@@ -388,7 +394,7 @@
     Sim.respawn(g); msgQ = []; msgCur = null; lastSec = g.sec; winT = 0;
     snapCam(); beginPlay();
   }
-  function beginPlay() { setState('play'); Sfx.music(true); acc = 0; }
+  function beginPlay() { setState('play'); acc = 0; }
   // ---------- 存檔點選單（試玩用） ----------
   var pkCh = 0;
   function levelOf(i) { var c = CHS[i]; return c.L || (c.L = Sim.indexLevel(c.level.build())); }
@@ -433,8 +439,8 @@
     if (introIdx >= INTRO.length) beginPlay(); else renderIntro();
   }
   function togglePause() {
-    if (state === 'play') { setState('pause'); Sfx.music(false); }
-    else if (state === 'pause') { setState('play'); Sfx.music(true); acc = 0; }
+    if (state === 'play') setState('pause');
+    else if (state === 'pause') { setState('play'); acc = 0; }
   }
   // 觸控按鍵的大小：小／中／大，記在這台裝置上
   // 手機按鍵大小：左右鍵和跳躍鍵各一條滑桿（70%～220%），拉的時候按鍵會直接顯示在畫面上
@@ -455,8 +461,8 @@
     Sfx.mute(!Sfx.muted);
     $('btnMute').classList.toggle('off', Sfx.muted); $('pMute').textContent = Sfx.muted ? '聲音：關' : '聲音：開';
   }
-  function killPlayer() { if (!g.p.dead && !g.won) { g.p.dead = true; g.deaths++; onDie(); } }
-  function restart() { setTest(false); rec().run = null; rec().runAt = Date.now(); persist(); setState('title'); refreshTitle(); g = Sim.newGame(L); fx = newFx(); snapCam(); Sfx.music(false); }
+  function killPlayer() { if (!g.p.dead && !g.won) { g.p.dead = true; g.deaths++; g.killBy = ''; onDie(); } }
+  function restart() { setTest(false); rec().run = null; rec().runAt = Date.now(); persist(); setState('title'); refreshTitle(); g = Sim.newGame(L); fx = newFx(); snapCam(); }
   function refreshTitle() {
     var has = !!savedRun(), r = store.ch[chIdx];
     $('tContinue').style.display = has ? '' : 'none';
@@ -512,13 +518,13 @@
     $('tSeal').textContent = c.name;
     for (var k = 0; k < CHS.length; k++) $('ch' + (k + 1)).classList.toggle('on', k === i);
     store.chapter = i; try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (e) { }
-    setState('title'); refreshTitle(); Sfx.music(false);
+    setState('title'); refreshTitle();
   }
   function fmtTime(t) { var m = Math.floor(t / 60), s = Math.floor(t % 60), c = Math.floor((t * 10) % 10); return m + ':' + (s < 10 ? '0' : '') + s + '.' + c; }
   function clockAt(prog) { var ck = CHS[chIdx].clock, mins = ck[0] + Math.round(prog * ck[1]); mins %= 1440; var h = Math.floor(mins / 60), m = mins % 60; return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m; }
 
   function finish() {
-    if (testMode) { setTest(false); g = Sim.newGame(L); fx = newFx(); snapCam(); setState('title'); refreshTitle(); Sfx.music(false); openPicker(); return; }
+    if (testMode) { setTest(false); g = Sim.newGame(L); fx = newFx(); snapCam(); setState('title'); refreshTitle(); openPicker(); return; }
     var tt = teaTally(), r = rec(), now = { time: playTime, deaths: g.deaths, teas: g.teaCount, hidden: tt.hGot };
     var better = !r.best || now.time < r.best.time;
     if (better) r.best = now;
@@ -532,7 +538,7 @@
     $('eRank').textContent = rank; $('eNew').style.display = better ? '' : 'none';
     var en = CHS[chIdx].end; $('eHead').textContent = en[0]; $('eStory').textContent = en[1]; $('eNext').textContent = en[2];
     $('eNextBtn').style.display = chIdx + 1 < CHS.length ? '' : 'none';
-    setState('end'); Sfx.music(false);
+    setState('end');
   }
 
   // ---------- 特效 ----------
@@ -559,7 +565,7 @@
 
   function onDie() {
     var p = g.p;
-    Sfx.play('die'); cam.shake = 14; fx.flash = 0.4; fx.flashCol = '255,60,130'; deadT = 0; fx.combo = 0; if (!calm) fx.glitch = 0.3; hitStop = 0.05;
+    Sfx.play('die', g.killBy); cam.shake = 14; fx.flash = 0.4; fx.flashCol = '255,60,130'; deadT = 0; fx.combo = 0; if (!calm) fx.glitch = 0.3; hitStop = 0.05;
     sparks(p.x, p.y - 26, 14, '#ff5a7a', 620, 0.3);
     burst(p.x, p.y - 26, 26, '#5ff2ff', 420, 0.7, 7, true); burst(p.x, p.y - 26, 12, '#ffffff', 300, 0.5, 5, true);
     spawn(fx.parts, { kind: 'ring', x: p.x, y: p.y - 26, vx: 0, vy: 0, g: 0, life: 0.45, max: 0.45, r: 8, grow: 90, col: '#5ff2ff' });
@@ -593,7 +599,7 @@
         if (n.type === 'boost') flip(2, 0.6); else flip(1, 0.46);
       }
       else if (e === 'gate') { // 加速環
-        var gi = ev[++i], go = L.gates[gi]; fx.gatePop[gi] = 1; Sfx.play('gate');
+        var gi = ev[++i], go = L.gates[gi]; fx.gatePop[gi] = 1; Sfx.play(go.skin === 'pad' ? 'pad' : 'gate');
         ring(go.x, go.y, 16, 120, '#c8ff5a', 0.4); sparks(go.x, go.y, 12, '#c8ff5a', 620, 0.3);
         a.sx = 0.8; a.sy = 1.22; fx.trail = 0.7; hitStop = 0.05; cam.punch = 0.04; flip(1, 0.5);
       }
@@ -606,7 +612,7 @@
       else if (e === 'spot') { ++i; Sfx.play('spot'); } // 監視器看到人了
       else if (e === 'shot') { var ci = ev[++i], co = L.cams[ci]; Sfx.play('shot'); ring(co.x, co.y, 10, 70, '#ff8a3c', 0.25); sparks(co.x, co.y, 6, '#ffd24a', 420, 0.2); }
       else if (e === 'spring') { var k = ev[++i]; fx.springSq[k] = 1; Sfx.play('spring'); a.sx = 0.8; a.sy = 1.25; dust(p.x, p.y, 4, 0); flip(1, 0.7); }
-      else if (e === 'crumble') { ++i; Sfx.play('crumble'); }
+      else if (e === 'crumble') { var cri = ev[++i]; Sfx.play((L.crumbles[cri] || {}).skin === 'glass' ? 'glass' : 'crumble'); }
       else if (e === 'die') onDie();
       else if (e === 'cp') {
         var ci = ev[++i], c = L.cps[ci]; Sfx.play('cp'); ring(c.x, c.y - 80, 12, 130, '#5ff2ff', 0.5); for (var up = 0; up < 14; up++) spawn(fx.parts, { kind: 'spark', x: c.x + (Math.random() - 0.5) * 30, y: c.y - 90, vx: (Math.random() - 0.5) * 60, vy: -360 - Math.random() * 420, g: 0, life: 0.5, max: 0.5, r: 2.4, col: '#5ff2ff' }); floatText(c.x, c.y - 120, testMode ? '第 ' + (ci + 1) + ' 段' : '打卡成功，已存檔', '#5ff2ff', 24); burst(c.x, c.y - 80, 14, '#5ff2ff', 240, 0.6, 6, true); saveProgress();
@@ -622,6 +628,61 @@
       else if (e === 'msg') { var list = MSG[ev[++i]] || []; for (var q = 0; q < list.length; q++) msgQ.push(list[q]); }
       else if (e === 'win') { Sfx.play('win'); winT = 0.001; burst(p.x, p.y - 30, 40, '#ffd27a', 460, 1.2, 8, true); }
     }
+  }
+
+  // ---------- 環境聲：角色附近有什麼，就聽到什麼 ----------
+  // 風帶有風聲、漏電的地方滋滋響、雷射嗡嗡叫、風扇有馬達聲、沖壓機砸下來有悶響、站上輸送帶有滾動聲、颱風夜有雨聲和雷聲
+  var ELEC = { zap: 1, arc: 1, wire: 1, flood: 1, grid: 1, togbar: 1 };
+  var snd = null, sndL = null, _sp = { x: 0, y: 0 }, stepAcc = 0, thunderT = 0;
+  var AMB0 = { wind: 0, lowg: 0, hum: 0, laser: 0, saw: 0, belt: 0, rain: 0 };
+  function sndList() { // 這一關會出聲的危險物先挑出來，之後每一格只看這些
+    snd = []; sndL = L;
+    for (var i = 0; i < L.hazards.length; i++) {
+      var h = L.hazards[i], c = ELEC[h.skin] ? 'hum' : (h.skin === 'beam' || h.skin === 'scan' || h.skin === 'trip') ? 'laser' : h.skin === 'fan' ? 'saw' : h.skin === 'press' ? 'press' : '';
+      if (c) snd.push({ h: h, c: c, on: true, px: null, py: 0, mv: false });
+    }
+  }
+  function near(d, range) { var v = 1 - d / range; return v > 0 ? v * v : 0; } // 越近越大聲，超過 range 就聽不到
+  function ambience(dt) {
+    if (sndL !== L) sndList();
+    var p = g.p, px = p.x, py = p.y - 30, lv = AMB0, i, d, v;
+    lv.wind = lv.lowg = lv.hum = lv.laser = lv.saw = lv.belt = 0; lv.rain = L.rain ? 1 : 0;
+    for (i = 0; i < L.winds.length; i++) {
+      var w = L.winds[i]; if (!Sim.timedOn(w, g.t)) continue;
+      v = near(Math.hypot(Math.max(w.x - px, 0, px - w.x - w.w), Math.max(w.y - py, 0, py - w.y - w.h)), 300);
+      if (!v) continue;
+      if (w.lowg) lv.lowg = Math.max(lv.lowg, v); else lv.wind = Math.max(lv.wind, v * (w.fall ? 0.55 : 1));
+    }
+    for (i = 0; i < snd.length; i++) {
+      var s = snd[i], h = s.h, hx = h.x, hy = h.y;
+      var live = Sim.timedOn(h, g.t) && (h.tog === undefined || h.tog === g.flip);
+      if (h.kind === 'rect') {
+        if (h.period) { Sim.posOf(h, g.t, _sp); hx = _sp.x; hy = _sp.y; }
+        d = Math.hypot(Math.max(hx - px, 0, px - hx - h.w), Math.max(hy - py, 0, py - hy - h.h));
+      } else if (h.kind === 'beam') { // 雷射：算到光束那條線段的距離
+        var ang = Sim.beamAngle(h, g.t), ca = Math.cos(ang), sa = Math.sin(ang), u = Math.max(h.r0 || 0, Math.min(h.len, (px - h.x) * ca + (py - h.y) * sa));
+        d = Math.hypot(h.x + ca * u - px, h.y + sa * u - py);
+      } else { Sim.posOf(h, g.t, _sp); d = Math.max(0, Math.hypot(_sp.x - px, _sp.y - py) - h.r); }
+      if (s.c === 'press') { // 沖壓機：剛才還在動、現在停在壓到底的位置，就是砸下來了
+        if (s.px !== null) {
+          var mv = Math.abs(hx - s.px) + Math.abs(hy - s.py) > 0.8;
+          if (s.mv && !mv && Math.abs(hx - h.bx) + Math.abs(hy - h.by) < 8 && (v = near(d, 640))) Sfx.play('slam', v);
+          s.mv = mv;
+        }
+        s.px = hx; s.py = hy; continue;
+      }
+      if (h.on) { if (live && !s.on && (v = near(d, 520))) Sfx.play(s.c === 'laser' ? 'laserOn' : 'zapOn', v); s.on = live; } // 定時的電弧、雷射：打開的瞬間有一聲提示
+      if (!live) continue;
+      v = near(d, s.c === 'saw' ? 420 : s.c === 'laser' ? 330 : 380);
+      if (v > lv[s.c]) lv[s.c] = v;
+    }
+    if (p.dead || g.won) { lv.wind *= 0.4; lv.hum *= 0.4; lv.laser = lv.saw = lv.belt = lv.lowg = 0; }
+    else {
+      if (p.ground && p.conv) lv.belt = 1;
+      if (p.ground && Math.abs(p.vx) > 140) { stepAcc += Math.abs(p.vx) * dt; if (stepAcc > 92) { stepAcc = 0; Sfx.play('step', L.rain ? 'wet' : L.maze ? 'metal' : ''); } } else stepAcc = 70;
+    }
+    if (L.rain) { var lt = time % 13; if (lt < thunderT) Sfx.play('thunder'); thunderT = lt; } // 跟畫面上的閃電同一個時間點
+    Sfx.amb(lv);
   }
 
   function snapCam() {
@@ -868,6 +929,7 @@
         if (n === 5) acc = 0;
       }
     }
+    if (state === 'play') ambience(dt);
     updateFx(dt);
     render();
   }
@@ -880,16 +942,16 @@
   tap('btnPause', togglePause); tap('btnMute', toggleMute);
   tap('pResume', togglePause); tap('pRetry', function () { togglePause(); killPlayer(); });
   bindBtnSize('pPad', 'p'); bindBtnSize('pJump', 'j'); applyBtnSize();
-  tap('pMute', toggleMute); tap('pQuit', function () { saveProgress(); if (testMode) { setTest(false); g = Sim.newGame(L); fx = newFx(); snapCam(); } setState('title'); refreshTitle(); Sfx.music(false); });
+  tap('pMute', toggleMute); tap('pQuit', function () { saveProgress(); if (testMode) { setTest(false); g = Sim.newGame(L); fx = newFx(); snapCam(); } setState('title'); refreshTitle(); });
   tap('tTest', openPicker); tap('pkClose', function () { show('picker', false); });
   tap('pPrev', function () { stepTest(-1); }); tap('pNext', function () { stepTest(1); });
-  tap('pPick', function () { setTest(false); g = Sim.newGame(L); fx = newFx(); snapCam(); setState('title'); refreshTitle(); Sfx.music(false); openPicker(); });
+  tap('pPick', function () { setTest(false); g = Sim.newGame(L); fx = newFx(); snapCam(); setState('title'); refreshTitle(); openPicker(); });
   if (testOK) $('tTest').style.display = '';
   tap('eAgain', restart);
-  tap('eNextBtn', function () { setChapter(chIdx + 1); });
+  tap('eNextBtn', function () { pickChapter(chIdx + 1); });
   tap('tRecords', function () { renderRecords(); show('records', true); });
   tap('recClose', function () { show('records', false); });
-  tap('ch1', function () { if (chIdx !== 0) setChapter(0); }); tap('ch2', function () { if (chIdx !== 1) setChapter(1); }); tap('ch3', function () { if (chIdx !== 2) setChapter(2); }); tap('ch4', function () { if (chIdx !== 3) setChapter(3); }); tap('ch5', function () { if (chIdx !== 4) setChapter(4); }); tap('ch6', function () { if (chIdx !== 5) setChapter(5); });
+  tap('ch1', function () { pickChapter(0); }); tap('ch2', function () { pickChapter(1); }); tap('ch3', function () { pickChapter(2); }); tap('ch4', function () { pickChapter(3); }); tap('ch5', function () { pickChapter(4); }); tap('ch6', function () { pickChapter(5); });
   tap('btnFull', function () {
     var el = document.documentElement;
     try {
