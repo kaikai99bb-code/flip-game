@@ -3052,19 +3052,44 @@ var Art = (function () {
     ctx.restore();
   }
 
-  var _pt = 0, _acc = 0, _n = 0, _lvl = 2, _bad = 0;
+  // 特效自動升降：跟不上就關掉一級特效（2 全開 → 1 關光暈 → 0 再關顆粒、光斑、色調、全像），
+  // 過一陣子再試著開回來。試了還是跟不上就再關、下次隔更久；連續四次都失敗就不再自己試，等玩家切回這個分頁時才再試一次。
+  var _pt = 0, _acc = 0, _n = 0, _lvl = 2, _bad = 0, _upAt = 0, _wait = 0, _trial = 0, _fails = 0;
+  function paceNow() { return typeof performance !== 'undefined' ? performance.now() : Date.now(); }
+  function fxStep(up) { // 升或降一級，只動這一級管的開關
+    if (up) { _lvl++; if (_lvl === 2) FXO.bloom = true; else FXO.grain = FXO.bokeh = FXO.tint = FXO.holo = true; }
+    else { _lvl--; if (_lvl === 1) FXO.bloom = false; else FXO.grain = FXO.bokeh = FXO.tint = FXO.holo = false; }
+    _acc = 0; _n = 0; _bad = 0;
+  }
   function pace() {
-    var now = typeof performance !== 'undefined' ? performance.now() : Date.now(), dt = now - _pt; _pt = now;
-    if (!POST || _lvl === 0 || dt > 200 || dt < 4 || FXO.noauto) return; // 停頓、切換分頁、測試時連續快轉的格都不算
+    var now = paceNow(), dt = now - _pt, base = FXO.retry || 20000; _pt = now;
+    if (!POST || dt > 200 || dt < 4 || FXO.noauto) return; // 停頓、切換分頁、測試時連續快轉的格都不算
     if (warmOn) { _acc = 0; _n = 0; _bad = 0; return; } // 開場暖機（準備字型、字圖）還在做：這幾秒慢不代表裝置跑不動
+    if (_lvl < 2 && !_trial && now >= _upAt) { fxStep(true); _trial = 1; return; } // 時間到：開回一級試試看
+    if (_lvl === 0) return; // 已經關到底，沒有東西可以再關，等下次嘗試
     if (dt > 25) _acc++; // 以每秒 60 格為準，超過 25 毫秒就是掉了一拍
     _n++;
     if (_n < 120) return;
     if (_acc > 36) { // 連續兩輪（約四秒）都跟不上才降級：只卡一下（剛進關卡、切回分頁）不算
-      if (++_bad >= 2) { _bad = 0; _lvl--; if (_lvl === 1) FXO.bloom = false; else FXO.grain = FXO.bokeh = FXO.tint = FXO.holo = false; }
-    } else _bad = 0;
+      if (++_bad >= 2) {
+        fxStep(false);
+        if (_trial) { _trial = 0; _fails++; _wait = Math.min((_wait || base) * 2, base * 16); } else if (!_wait) _wait = base;
+        _upAt = _fails >= 4 ? Infinity : now + _wait;
+      }
+    } else {
+      _bad = 0;
+      if (_trial && ++_trial > 4) { // 開回來之後連續四輪（約八秒）都順：算恢復成功，很快再試下一級
+        _trial = 0; _fails = 0; _wait = base;
+        if (_lvl < 2) _upAt = now + base * 0.3;
+      }
+    }
     _acc = 0; _n = 0;
   }
+  if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    _acc = 0; _n = 0; _bad = 0; // 切回來：重新算，並且早一點給一次恢復的機會（就算之前已經放棄嘗試）
+    if (_lvl < 2 && !_trial) _upAt = Math.min(_upAt, paceNow() + 2000);
+  });
   function world(g, cam, fx, time) {
     pace();
     var L = g.level, prog = L.maze ? clamp(g.cp / Math.max(1, L.cps.length - 1), 0, 1) : clamp(g.p.x / L.width, 0, 1), i;
@@ -3167,7 +3192,7 @@ var Art = (function () {
     size: function (w, h) { W = w; H = h; },
     get W() { return W; }, get H() { return H; },
     world: world, rr: rr, glow: glow, wrapText: wrapText, hash: hash, clamp: clamp, lerp: lerp,
-    stats: function () { return { cells: backN, built: backBuilt, glyphs: gspN, warming: warmQ.length }; }, // 檢查用：背景格與字圖的數量
+    stats: function () { return { cells: backN, built: backBuilt, glyphs: gspN, warming: warmQ.length, fxLevel: _lvl, fxTrial: _trial, fxFails: _fails }; }, // 檢查用：背景格與字圖的數量、目前的特效等級
     fxo: FXO, COL: COL, TOGC: TOGC, SERIF: SERIF, SANS: SANS, MONO: MONO, TAU: TAU,
     ctx: function () { return ctx; }
   };
