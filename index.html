@@ -6,7 +6,7 @@
 <title>翻身 FLIP</title>
 <meta name="claude:search" content="翻身 FLIP 是一款 2D 跑酷平台遊戲，目前有三章：第一章〈加班夜〉在台灣夜晚的屋頂上一路往右跑；第二章〈颱風夜〉是一張 7×5 格的地圖，路線在巷弄的天井、鷹架與招牌之間上下左右繞，還有逆風、陣風、上升氣流與滑翔；第三章〈玻璃帷幕〉是一棟 5×7 格的玻璃大樓，從大廳一路往上爬到 88 樓，要對付電扶梯、定時亮起的玻璃、一踩就碎的玻璃、旋轉雷射與掃描線。玩家操作戴著科技目鏡的上班族，在空中靠近發光的訊號點時再按一次跳躍就能借力翻身。每章有打卡點、可以蒐集的晶片，以及不標示的隱藏岔路（盡頭藏著金色的稀有晶片），進度與紀錄會自動存檔；支援鍵盤與手機觸控。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&family=Noto+Sans+TC:wght@500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&family=Noto+Sans+TC:wght@500;700&family=WDXL+Lubrifont+TC&family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
 <style>
 :root {
   /* 版面：畫布滿版，介面浮在上面；標題用直書大字 + 紅印章，其餘靠左下排列 */
@@ -16,7 +16,10 @@
   --seal: #d8362b;
   --paper: #f3ead7;
   --dim: #9aa6d4;
-  --display: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+  --display: "WDXL Lubrifont TC", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  --mono: "Chakra Petch", Consolas, Menlo, monospace;
+  --pink: #ff2e97;
+  --yel: #fcee0a;
   --body: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
   color-scheme: dark;
 }
@@ -55,7 +58,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
   background: var(--seal); color: var(--paper); padding: 0.7em 0.35em; border-radius: 0.12em;
 }
 .t-side { display: flex; flex-direction: column; justify-content: flex-end; gap: 0.9em; padding-bottom: 1%; min-width: 0; }
-.t-en { margin: 0; font-family: Consolas, Menlo, monospace; font-weight: 700; font-size: 1.5em; letter-spacing: 0.6em; color: var(--cyan); }
+.t-en { margin: 0; font-family: var(--mono); font-weight: 700; font-size: 1.5em; letter-spacing: 0.6em; color: var(--cyan); }
 .t-tag { text-wrap: balance; margin: 0 0 0.6em; font-family: var(--display); font-weight: 700; font-size: 2.3em; }
 .chsel { display: flex; gap: 0.6em; flex-wrap: wrap; margin: 0 0 1em; }
 .chip { font: inherit; font-size: 0.95em; padding: 0.45em 1em; border-radius: 999px; border: 0; cursor: pointer; background: rgba(95, 242, 255, 0.1); color: var(--cyan); box-shadow: inset 0 0 0 2px rgba(95, 242, 255, 0.5); }
@@ -71,7 +74,7 @@ body:not(.touch) .t-help.tc { display: none; }
 #introHead { margin: 0; font-family: var(--display); font-weight: 900; font-size: 2.7em; color: #fff; text-wrap: balance; }
 #introBody { margin: 0; font-size: 1.55em; line-height: 1.9; white-space: pre-line; min-height: 5.8em; color: var(--paper); }
 .intro-foot { display: flex; align-items: center; gap: 1.4em; }
-#introDots { color: var(--dim); font-family: Consolas, Menlo, monospace; }
+#introDots { color: var(--dim); font-family: var(--mono); }
 
 /* 暫停 */
 #pause { flex-direction: column; justify-content: center; gap: 0.8em; background: rgba(7, 10, 36, 0.82); padding: 6% 10%; }
@@ -83,7 +86,7 @@ body:not(.touch) .t-help.tc { display: none; }
 .stats { display: flex; flex-wrap: wrap; gap: 0.8em 2.4em; margin: 0.4em 0; }
 .stats div { display: flex; flex-direction: column; gap: 0.2em; }
 .stats dt { color: #ffd9c0; font-size: 0.95em; }
-.stats dd { margin: 0; font-family: Consolas, Menlo, monospace; font-weight: 700; font-size: 2em; font-variant-numeric: tabular-nums; color: #fff; }
+.stats dd { margin: 0; font-family: var(--mono); font-weight: 700; font-size: 2em; font-variant-numeric: tabular-nums; color: #fff; }
 #eRank { font-family: var(--display); }
 #eNew { color: var(--cyan); font-weight: 700; }
 .next { margin: 0; color: #ffd9c0; }
@@ -94,7 +97,7 @@ body:not(.touch) .t-help.tc { display: none; }
 #recBody { display: grid; grid-template-columns: repeat(auto-fit, minmax(19em, 1fr)); gap: 0.9em; }
 .rec-sum { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.6em 2.6em; }
 .rec-sum dt, .rec-grid dt { color: var(--dim); font-size: 0.9em; }
-.rec-sum dd, .rec-grid dd { margin: 0; font-family: Consolas, Menlo, monospace; font-weight: 700; font-variant-numeric: tabular-nums; color: #fff; }
+.rec-sum dd, .rec-grid dd { margin: 0; font-family: var(--mono); font-weight: 700; font-variant-numeric: tabular-nums; color: #fff; }
 .rec-sum dd { font-size: 1.7em; }
 .rec-ch { background: rgba(95, 242, 255, 0.07); box-shadow: inset 0 0 0 1.5px rgba(95, 242, 255, 0.28); border-radius: 0.5em; padding: 0.9em 1.1em; }
 .rec-ch h3 { margin: 0 0 0.5em; font-family: var(--display); font-size: 1.35em; color: var(--cyan); }
@@ -111,7 +114,7 @@ body.portrait #records { padding: 8vw 6vw; z-index: 5; }
 #picker h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 2.6em; color: #fff; }
 .pk-note { margin: 0; color: var(--dim); line-height: 1.6; max-width: 46em; }
 #pkGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.6em, 1fr)); gap: 0.5em; }
-.pk { font: inherit; font-family: Consolas, Menlo, monospace; font-weight: 700; font-size: 1.15em; font-variant-numeric: tabular-nums; padding: 0.6em 0; border-radius: 0.3em; background: rgba(95, 242, 255, 0.1); color: var(--cyan); box-shadow: inset 0 0 0 1.5px rgba(95, 242, 255, 0.4); }
+.pk { font: inherit; font-family: var(--mono); font-weight: 700; font-size: 1.15em; font-variant-numeric: tabular-nums; padding: 0.6em 0; border-radius: 0.3em; background: rgba(95, 242, 255, 0.1); color: var(--cyan); box-shadow: inset 0 0 0 1.5px rgba(95, 242, 255, 0.4); }
 .pk.fork { box-shadow: inset 0 0 0 2px rgba(255, 200, 80, 0.85); color: #ffd98a; background: rgba(255, 200, 80, 0.1); }
 .pk:active { background: rgba(95, 242, 255, 0.4); }
 .p-test { display: none; gap: 0.6em; flex-wrap: wrap; }
@@ -176,6 +179,56 @@ body.portrait .t-side { justify-content: flex-start; }
 body.portrait #intro, body.portrait #pause, body.portrait #end { padding: 10vw 8vw; }
 
 @media (prefers-reduced-motion: reduce) { .btn:active { transform: none; } }
+/* ===== 賽博龐克樣式（美術）：只覆寫外觀，不動版面結構 ===== */
+.btn {
+  min-width: 10.5em; padding: 0.42em 1.7em 0.42em 1.05em; font-family: var(--display); font-weight: 400; font-size: 1.7em; letter-spacing: 0.14em; line-height: 1.25;
+  background: var(--yel); color: #0a0620; border-radius: 0; box-shadow: inset 0.28em 0 0 var(--pink);
+  clip-path: polygon(0 0, 100% 0, 100% 58%, calc(100% - 0.75em) 100%, 0 100%);
+}
+.btn:hover { background: #fff; }
+.btn.ghost { background: linear-gradient(90deg, rgba(95, 242, 255, 0.28), rgba(95, 242, 255, 0.05)); color: var(--cyan); box-shadow: inset 0.2em 0 0 var(--cyan), inset 0 0 0 1.5px rgba(95, 242, 255, 0.4); }
+.btn.ghost:hover { background: linear-gradient(90deg, rgba(255, 46, 151, 0.4), rgba(255, 46, 151, 0.08)); color: #fff; box-shadow: inset 0.2em 0 0 var(--pink), inset 0 0 0 1.5px rgba(255, 46, 151, 0.6); }
+#title { background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.18) 0 1px, transparent 1px 4px), linear-gradient(90deg, rgba(12, 4, 38, 0.93) 0%, rgba(40, 6, 70, 0.6) 46%, rgba(7, 10, 36, 0.1) 100%); }
+.t-mark h1 {
+  font-weight: 400; font-size: 13em; letter-spacing: 0; transform-origin: 0 0; transform: scaleX(1.25) skewY(-4deg); margin-right: 0.22em;
+  text-shadow: -0.035em 0 0 var(--pink), 0.035em 0 0 var(--cyan), 0 0 0.28em rgba(255, 46, 151, 0.6); animation: glitch 5.5s steps(1) infinite;
+}
+@keyframes glitch {
+  0%, 100% { text-shadow: -0.035em 0 0 var(--pink), 0.035em 0 0 var(--cyan), 0 0 0.28em rgba(255, 46, 151, 0.6); }
+  91% { text-shadow: -0.1em 0.01em 0 var(--pink), 0.08em -0.01em 0 var(--cyan), 0 0 0.28em rgba(255, 46, 151, 0.6); }
+  93% { text-shadow: 0.07em 0 0 var(--pink), -0.07em 0 0 var(--cyan), 0 0 0.28em rgba(95, 242, 255, 0.6); }
+  95% { text-shadow: -0.035em 0 0 var(--pink), 0.035em 0 0 var(--cyan), 0 0 0.28em rgba(255, 46, 151, 0.6); }
+}
+.seal {
+  font-weight: 400; font-size: 2.1em; letter-spacing: 0.16em; padding: 0.7em 0.3em 1em; border-radius: 0; color: #fff;
+  background: linear-gradient(180deg, var(--pink), var(--seal)); box-shadow: inset 0 0.22em 0 var(--yel);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 0.55em), calc(100% - 0.55em) 100%, 0 100%);
+}
+.t-en { color: var(--yel); font-size: 1.7em; }
+.t-en::before { content: "// "; color: var(--pink); letter-spacing: 0.1em; }
+.t-tag { font-weight: 400; font-size: 3em; letter-spacing: 0.08em; text-shadow: 0.05em 0.05em 0 rgba(255, 46, 151, 0.7); }
+.chip {
+  font-family: var(--display); font-size: 1.25em; letter-spacing: 0.06em; padding: 0.3em 1.3em; border-radius: 0;
+  background: rgba(95, 242, 255, 0.12); box-shadow: inset 0 -2px 0 rgba(95, 242, 255, 0.75);
+  clip-path: polygon(0.6em 0, 100% 0, calc(100% - 0.6em) 100%, 0 100%);
+}
+.chip.on { background: var(--pink); color: #fff; font-weight: 400; box-shadow: inset 0 -2px 0 var(--yel); }
+#tBest { font-family: var(--mono); color: var(--yel); letter-spacing: 0.04em; }
+#introHead, #pause h2, #end h2, #records h2, #picker h2 { font-weight: 400; letter-spacing: 0.08em; text-shadow: -0.03em 0 0 var(--pink), 0.03em 0 0 var(--cyan); }
+#pause h2, #end h2 { font-size: 3.8em; }
+#records h2, #picker h2, #introHead { font-size: 3.1em; }
+#intro, #pause, #records, #picker { background-image: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.2) 0 1px, transparent 1px 4px); }
+#end { background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.18) 0 1px, transparent 1px 4px), linear-gradient(180deg, rgba(40, 10, 80, 0.93), rgba(150, 30, 110, 0.88)); }
+.stats dt { color: var(--yel); letter-spacing: 0.1em; }
+#eRank { font-family: var(--display); font-weight: 400; }
+.rec-ch { border-radius: 0; box-shadow: inset 0.2em 0 0 var(--pink), inset 0 0 0 1.5px rgba(95, 242, 255, 0.28); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 0.9em), calc(100% - 0.9em) 100%, 0 100%); }
+.rec-ch h3 { font-weight: 400; font-size: 1.6em; letter-spacing: 0.06em; color: var(--yel); }
+.pk { border-radius: 0; clip-path: polygon(0 0, 100% 0, 100% 68%, 86% 100%, 0 100%); }
+.ico { border-radius: 0; background: rgba(10, 6, 34, 0.72); box-shadow: inset 0 0 0 1.5px rgba(95, 242, 255, 0.55); clip-path: polygon(0 0, 100% 0, 100% 68%, 68% 100%, 0 100%); }
+#pSizeBox { border-radius: 0; }
+body.portrait .t-mark h1 { font-size: 7em; transform: scaleX(1.25) skewY(-3deg); margin-right: 0; margin-bottom: 0.1em; }
+body.portrait .seal { font-size: 1.5em; }
+@media (prefers-reduced-motion: reduce) { .t-mark h1 { animation: none; } }
 </style>
 </head>
 <body>
@@ -207,7 +260,7 @@ body.portrait #intro, body.portrait #pause, body.portrait #end { padding: 10vw 8
       <p class="t-help kb">← → 移動　空白鍵跳躍（按越久跳越高）　R 回到打卡點　Esc 暫停</p>
       <p class="t-help tc">左下滑動控制左右，右下按鈕跳躍（按越久跳越高）</p>
       <p class="t-help">在空中靠近發光的訊號點、鎖定環變白時再按一次跳躍，就能借力翻身。</p>
-      <p class="t-help" id="tVer" style="opacity:0.55">第十七版・六個章節（2026-12-25）</p>
+      <p class="t-help" id="tVer" style="opacity:0.55">第十八版・六個章節（2026-12-25）</p>
     </div>
   </section>
 

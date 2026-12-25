@@ -775,6 +775,9 @@
   // 遊玩中只顯示劇情訊息和區域標題；進度、晶片、失誤都等整章跑完才在結算畫面公布
   function hud() {
     var W = Art.W, c = ctx, i;
+    // 切角的框、紅藍錯位的字（和選單同一套賽博龐克樣式）
+    function cut(x, y, w, h, k) { c.beginPath(); c.moveTo(x + k, y); c.lineTo(x + w, y); c.lineTo(x + w, y + h - k); c.lineTo(x + w - k, y + h); c.lineTo(x, y + h); c.lineTo(x, y + k); c.closePath(); }
+    function split(text, x, y, col, d) { var ga = c.globalAlpha; c.globalAlpha = ga * 0.75; c.fillStyle = '#ff2e97'; c.fillText(text, x - d, y); c.fillStyle = '#5a6cff'; c.fillText(text, x + d, y); c.globalAlpha = ga; c.fillStyle = col; c.fillText(text, x, y); }
     c.textBaseline = 'middle'; c.textAlign = 'left';
     // 訊息通知
     if (msgCur) {
@@ -784,31 +787,41 @@
       c.font = '500 22px ' + Art.SANS;
       var lines = Art.wrapText(m.text, cw - 100), ch = 50 + lines.length * 30;
       c.globalAlpha = Math.max(0, a);
-      c.fillStyle = 'rgba(10,13,36,0.9)'; Art.rr(c, cx, cy, cw, ch, 16); c.fill();
-      c.strokeStyle = m.who.col; c.lineWidth = 2; Art.rr(c, cx, cy, cw, ch, 16); c.stroke();
-      c.fillStyle = m.who.col; c.beginPath(); c.arc(cx + 42, cy + 42, 24, 0, Art.TAU); c.fill();
-      c.fillStyle = '#0a0d24'; c.font = '700 24px ' + Art.SANS; c.textAlign = 'center'; c.fillText(m.who.tag, cx + 42, cy + 43);
-      c.textAlign = 'left'; c.fillStyle = m.who.col; c.font = '700 18px ' + Art.SANS; c.fillText(m.who.name, cx + 82, cy + 24);
-      c.fillStyle = '#f3f6ff'; c.font = '500 22px ' + Art.SANS;
+      var ma = c.globalAlpha;
+      c.fillStyle = 'rgba(10,6,34,0.93)'; cut(cx, cy, cw, ch, 16); c.fill();
+      c.save(); cut(cx, cy, cw, ch, 16); c.clip(); // 框裡面：一點發話者的顏色、細掃描線
+      c.globalAlpha = ma * 0.1; c.fillStyle = m.who.col; c.fillRect(cx, cy, cw, ch);
+      c.globalAlpha = ma; c.fillStyle = 'rgba(0,0,0,0.24)'; for (i = 0; i < ch; i += 4) c.fillRect(cx, cy + i, cw, 1);
+      c.restore();
+      c.strokeStyle = m.who.col; c.lineWidth = 2; cut(cx, cy, cw, ch, 16); c.stroke();
+      c.fillStyle = '#ff2e97'; c.fillRect(cx - 6, cy + 16, 4, ch - 16);
+      c.fillStyle = '#fcee0a'; c.fillRect(cx + cw - 46, cy + ch - 3, 30, 3);
+      c.fillStyle = m.who.col; cut(cx + 18, cy + 18, 48, 48, 11); c.fill();
+      c.fillStyle = '#0a0620'; c.font = '400 31px ' + Art.SERIF; c.textAlign = 'center'; c.fillText(m.who.tag, cx + 42, cy + 43);
+      c.textAlign = 'left'; c.font = '400 22px ' + Art.SERIF; split(m.who.name, cx + 82, cy + 24, m.who.col, 1.2);
+      c.textAlign = 'right'; c.globalAlpha = ma * 0.6; c.fillStyle = m.who.col; c.font = '700 12px ' + Art.MONO; c.fillText('// MSG', cx + cw - 16, cy + 17); c.globalAlpha = ma;
+      c.textAlign = 'left'; c.fillStyle = '#f3f6ff'; c.font = '500 22px ' + Art.SANS;
       for (i = 0; i < lines.length; i++) c.fillText(lines[i], cx + 82, cy + 54 + i * 30);
       c.globalAlpha = 1;
     }
     // 試玩模式：標出現在是第幾章第幾段，回報時直接講這個編號
     if (testMode) {
       var tl = '試玩　' + CHS[chIdx].name.replace('　', ' ') + '　第 ' + (g.cp + 1) + ' / ' + L.cps.length + ' 段';
-      c.font = '700 17px ' + Art.SANS; var tw = c.measureText(tl).width + 28;
-      c.fillStyle = 'rgba(10,13,36,0.82)'; Art.rr(c, 16, 16, tw, 36, 8); c.fill();
-      c.strokeStyle = 'rgba(255,200,80,0.9)'; c.lineWidth = 1.5; Art.rr(c, 16, 16, tw, 36, 8); c.stroke();
-      c.fillStyle = '#ffd98a'; c.textAlign = 'left'; c.fillText(tl, 30, 35);
+      c.font = '400 21px ' + Art.SERIF; var tw = c.measureText(tl).width + 44;
+      c.fillStyle = 'rgba(10,6,34,0.86)'; cut(16, 16, tw, 36, 10); c.fill();
+      c.strokeStyle = '#fcee0a'; c.lineWidth = 1.5; cut(16, 16, tw, 36, 10); c.stroke();
+      c.fillStyle = '#ff2e97'; c.fillRect(16, 26, 4, 26);
+      c.fillStyle = '#fcee0a'; c.textAlign = 'left'; c.fillText(tl, 34, 35);
     }
     // 區域標題
     if (zoneCard) {
       var t = zoneCard.t, za = Math.min(1, t / 0.6, (3.6 - t) / 0.8), y = Art.H * 0.44;
       c.globalAlpha = Math.max(0, za); c.textAlign = 'center';
       var lw = Math.min(1, t / 0.9) * 230;
-      c.fillStyle = '#5ff2ff'; c.fillRect(W / 2 - lw, y - 52, lw * 2, 2); c.fillRect(W / 2 - lw, y + 76, lw * 2, 2);
-      c.fillStyle = '#ffffff'; c.font = '900 68px ' + Art.SERIF; c.fillText(zoneCard.zone.name, W / 2, y);
-      c.fillStyle = '#5ff2ff'; c.font = '700 18px ' + Art.MONO; c.fillText(zoneCard.zone.sub || '', W / 2, y + 52);
+      c.fillStyle = '#ff2e97'; c.fillRect(W / 2 - lw, y - 52, lw * 2, 2); c.fillStyle = '#5ff2ff'; c.fillRect(W / 2 - lw, y + 76, lw * 2, 2);
+      c.fillStyle = '#fcee0a'; c.fillRect(W / 2 - lw, y - 60, 28, 8); c.fillRect(W / 2 + lw - 28, y + 78, 28, 8);
+      c.font = '400 78px ' + Art.SERIF; split(zoneCard.zone.name, W / 2, y, '#ffffff', 3);
+      c.fillStyle = '#fcee0a'; c.font = '700 18px ' + Art.MONO; c.fillText(zoneCard.zone.sub || '', W / 2, y + 52);
       c.globalAlpha = 1; c.textAlign = 'left';
     }
   }
