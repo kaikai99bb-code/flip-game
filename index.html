@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>翻身 FLIP</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20200%22%20%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22seal%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%220%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23ff2e97%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23d8362b%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%22200%22%20height%3D%22200%22%20fill%3D%22%230a0620%22%2F%3E%3Cg%20transform%3D%22translate(40%2040)%20scale(1.2)%22%3E%3Cpath%20d%3D%22M17%20-13%20V0%20h8%20V-13%20Z%20M17%20100%20v13%20h8%20v-13%20Z%20M-13%2017%20H0%20v8%20H-13%20Z%20M100%2017%20h13%20v8%20h-13%20Z%20M35%20-13%20V0%20h8%20V-13%20Z%20M35%20100%20v13%20h8%20v-13%20Z%20M-13%2035%20H0%20v8%20H-13%20Z%20M100%2035%20h13%20v8%20h-13%20Z%20M53%20-13%20V0%20h8%20V-13%20Z%20M53%20100%20v13%20h8%20v-13%20Z%20M-13%2053%20H0%20v8%20H-13%20Z%20M100%2053%20h13%20v8%20h-13%20Z%20M71%20-13%20V0%20h8%20V-13%20Z%20M71%20100%20v13%20h8%20v-13%20Z%20M-13%2071%20H0%20v8%20H-13%20Z%20M100%2071%20h13%20v8%20h-13%20Z%20%22%20fill%3D%22%23fcee0a%22%2F%3E%3Cpath%20d%3D%22M0%200%20H100%20V84%20L84%20100%20H0%20Z%22%20fill%3D%22url(%23seal)%22%2F%3E%3Cpath%20d%3D%22M7%207%20H93%20V81%20L81%2093%20H7%20Z%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-opacity%3D%22.85%22%20stroke-width%3D%223%22%2F%3E%3Cpath%20d%3D%22M92%209%20L16%2023%20M25%2033%20L37%2052%20M85%2033%20L73%2052%20M2%2062%20H106%20M54%2017%20V110%20M48%2068%20L4%20104%20M60%2068%20L104%20104%20M16%20191%20V116%20H92%20V191%20Z%20M16%20153.5%20H92%20M54%20116%20V191%20M112%2017%20H148%20V189%20H133%20M139%2050%20L113%2072%20M139%20104%20L113%20126%20M160%2017%20H195%20V189%20H179%20M186%2050%20L160%2072%20M186%20104%20L160%20126%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%2217%22%20stroke-linejoin%3D%22miter%22%20stroke-miterlimit%3D%223%22%20transform%3D%22translate(14%2014)%20scale(.36)%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="manifest" href="icons/app.webmanifest">
 <meta name="claude:search" content="翻身 FLIP 是一款 2D 跑酷平台遊戲，目前有三章：第一章〈加班夜〉在台灣夜晚的屋頂上一路往右跑；第二章〈颱風夜〉是一張 7×5 格的地圖，路線在巷弄的天井、鷹架與招牌之間上下左右繞，還有逆風、陣風、上升氣流與滑翔；第三章〈玻璃帷幕〉是一棟 5×7 格的玻璃大樓，從大廳一路往上爬到 88 樓，要對付電扶梯、定時亮起的玻璃、一踩就碎的玻璃、旋轉雷射與掃描線。玩家操作戴著科技目鏡的上班族，在空中靠近發光的訊號點時再按一次跳躍就能借力翻身。每章有打卡點、可以蒐集的晶片，以及不標示的隱藏岔路（盡頭藏著金色的稀有晶片），進度與紀錄會自動存檔；支援鍵盤與手機觸控。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&family=Noto+Sans+TC:wght@500;700&family=WDXL+Lubrifont+TC&family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
@@ -272,7 +274,7 @@ body.portrait #title { justify-content: safe center; padding-top: 15vw; }
       <p class="t-help kb">← → 移動　空白鍵跳躍（按越久跳越高）　R 回到打卡點　Esc 暫停</p>
       <p class="t-help tc">左下滑動控制左右，右下按鈕跳躍（按越久跳越高）</p>
       <p class="t-help">在空中靠近發光的訊號點、鎖定環變白時再按一次跳躍，就能借力翻身。</p>
-      <p class="t-help" id="tVer" style="opacity:0.55">第二十四版・六個章節（2026-12-25）</p>
+      <p class="t-help" id="tVer" style="opacity:0.55">第二十五版・六個章節（2026-12-26）</p>
     </div>
   </section>
 
